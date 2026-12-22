@@ -11,7 +11,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const keys = new Set();
 const read = (k) => { try { return localStorage.getItem('elf-vs-grump-' + k); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem('elf-vs-grump-' + k, v); } catch { /* private window: nothing is kept */ } };
-let game = null, running = false, hover = null, hintUntil = 0, hinted = null, last = 0;
+let game = null, running = false, hover = null, hintUntil = 0, last = 0;
 
 // ---------------------------------------------------------------- camera
 // It shows the elf's room as a whole and as much of the neighbouring rooms as fits. `s` is page pixels per house pixel.
@@ -32,7 +32,7 @@ function aim(dt) {
   const keep = (v, lo, hi, size) => { const a = lo + size / 2, b = hi - size / 2; return Math.max(Math.min(a, b), Math.min(Math.max(a, b), v)); };
   let x = keep(e.x, r.x, r.x + r.w, w), y = keep(r.y + 560, r.y, r.y + r.h, h);
   x = w > HOUSE.w + 120 ? HOUSE.x + HOUSE.w / 2 : keep(x, HOUSE.x - 60, HOUSE.x + HOUSE.w + 60, w);
-  y = keep(y, HOUSE.y - 240, HOUSE.y + HOUSE.h + 140, h);
+  y = h > HOUSE.h + 60 ? HOUSE.y + HOUSE.h / 2 : keep(y, HOUSE.y - 240, HOUSE.y + HOUSE.h + 140, h);
   const k = dt && !calm ? 1 - Math.exp(-dt * 4.5) : 1;
   view.cx += (x - view.cx) * k;
   view.cy += (y - view.cy) * k;
@@ -176,11 +176,9 @@ function togglePause() {
 $('play').addEventListener('click', begin);
 $('pause').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => {
-  const { text, target } = game.advice();
-  hintUntil = performance.now() + 9000;
-  hinted = target;
+  hintUntil = performance.now() + 6000;
   hintTimers.forEach(clearTimeout);
-  ui.toast(text, 7);
+  ui.toast(game.advice(), 6);
   stage.focus({ preventScroll: true });
 });
 $('mute').addEventListener('click', () => { setSound(!sound.on); $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; write('mute', sound.on ? '' : 1); stage.focus({ preventScroll: true }); });
@@ -205,7 +203,7 @@ function render(dt) {
   if (s) { deepen(s.grump, dt); s.grump.top = [s.grump.x, s.ground(s.grump) - 440]; }
   for (const r of ROOMS) if (seen(r)) drawRoom(r, s, now);
   if (!s) return;
-  spots(now, s, x0, y0, W / k, stage.height / k);
+  spots(now, s);
   if (s.elf.busy) { const e = s.elf; ring(e.x, s.ground(e) - 409, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f'); }
   drawPlan(s, s.grump, x0, y0, W / k, stage.height / k);
   effects(s);
@@ -452,62 +450,33 @@ function bulbs(now, light, list, w) {
   g.globalAlpha = 1;
 }
 
-// Places worth a click: a faint twinkle in the elf's room, more under the mouse, and rings and an arrow after the hint button.
-function spots(now, s, x0, y0, w, h) {
-  const all = performance.now() < hintUntil, near = s.nearest(), here = s.room(s.elf).id, u = mark();
+// Places worth a click: a shimmer under the mouse and next to the elf, and for a few seconds after the hint button
+// (and at the very start) a slow twinkle wherever something can still be searched.
+function spots(now, s) {
+  const fade = Math.max(0, Math.min(1, (hintUntil - performance.now()) / 800)), near = s.nearest(), u = mark();
   const same = (a, b) => a && a.id === b.id && a.kind === b.kind;
   g.globalCompositeOperation = 'lighter';
   for (const t of s.targets()) {
-    const search = t.kind === 'search', k = same(hover, t) ? 1 : all && (search || same(hinted, t)) ? 0.95 : same(near, t) ? 0.5 : search && t.room === here ? 0.3 : 0;
-    if (!k) continue;
-    if (k === 0.3) { // two slow stars that light up in turn at new places
-      for (let i = 0; i < 2; i++) { const p = now * 0.55 + i * 0.5 + t.x * 0.013, n = Math.floor(p), q = Math.sin((p - n) * Math.PI), a = n * 2.4 + i * 3; star(t.x + Math.cos(a) * t.r * 0.55, t.y + Math.sin(a) * t.r * 0.45, 26 * q * u, q); }
-      continue;
+    const k = same(hover, t) ? 1 : same(near, t) ? 0.5 : 0;
+    if (k) {
+      glow(g, t.x, t.y, t.r * 1.35, '255,214,130', k * (0.26 + 0.08 * Math.sin(now * 5)));
+      for (let i = 0; i < 5; i++) { const a = now * 0.9 + i * 1.257, q = 0.5 + 0.5 * Math.sin(now * 4 + i * 2); glow(g, t.x + Math.cos(a) * t.r * 0.8, t.y + Math.sin(a) * t.r * 0.62, 6 + 6 * q, '255,240,200', k * q); }
+    } else if (fade && t.kind === 'search') {
+      const p = now * 0.6 + t.x * 0.013, n = Math.floor(p), q = Math.sin((p - n) * Math.PI) * fade; // one star that lights up at a new place each time
+      star(t.x + Math.cos(n * 2.4) * t.r * 0.5, t.y + Math.sin(n * 2.4) * t.r * 0.4, 20 * q * u, q * 0.85);
     }
-    glow(g, t.x, t.y, t.r * 1.35, '255,214,130', k * (all ? 0.12 : 0.3 + 0.1 * Math.sin(now * 5)));
-    for (let i = 0; i < 5; i++) { const a = now * 0.9 + i * 1.257, q = 0.5 + 0.5 * Math.sin(now * 4 + i * 2); glow(g, t.x + Math.cos(a) * t.r * 0.8, t.y + Math.sin(a) * t.r * 0.62, 7 + 7 * q, '255,240,200', k * q); }
   }
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 1;
-  if (!all) return;
-  for (const t of s.targets()) if (t.kind === 'search' && !same(hinted, t)) circle(t.x, t.y, t.r * (0.9 + 0.05 * Math.sin(now * 5)), 4 * u, '#ffd27a');
-  const t = hinted && s.targets().find((q) => same(hinted, q));
-  if (!t) return;
-  const edge = 70 * u, x = Math.max(x0 + edge, Math.min(x0 + w - edge, t.x)), y = Math.max(y0 + edge * 1.6, Math.min(y0 + h - edge, t.y)), away = Math.abs(x - t.x) > t.r || Math.abs(y - t.y) > t.r;
-  if (!away) circle(t.x, t.y, t.r * (1 + 0.07 * Math.sin(now * 6)), 8 * u, '#ff7a5c');
-  pointer(x, y - (away ? 0 : t.r + 26 * u), away ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2, u, 12 * Math.abs(Math.sin(now * 4)) * u);
 }
 
 function star(x, y, r, alpha) {
-  glow(g, x, y, r * 1.3, '255,214,130', alpha * 0.7);
+  glow(g, x, y, r * 1.3, '255,214,130', alpha * 0.6);
   g.globalAlpha = alpha;
   g.fillStyle = '#fff3cf';
   g.beginPath();
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? r * 0.16 : r; g.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); }
   g.fill();
-}
-
-function circle(x, y, r, width, color) {
-  for (const [w, c] of [[width * 2, '#0b1a16aa'], [width, color]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
-}
-
-// A big arrow with its tip near x, y, bouncing along its own direction.
-function pointer(x, y, turn, u, bounce) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(turn);
-  g.translate(-bounce, 0);
-  g.scale(u, u);
-  g.beginPath();
-  [[14, 0], [-22, -34], [-22, -14], [-62, -14], [-62, 14], [-22, 14], [-22, 34]].forEach(([a, b]) => g.lineTo(a, b));
-  g.closePath();
-  g.lineJoin = 'round';
-  g.lineWidth = 9;
-  g.strokeStyle = '#1b0e09';
-  g.stroke();
-  g.fillStyle = '#ff7a5c';
-  g.fill();
-  g.restore();
 }
 
 function effects(s) {

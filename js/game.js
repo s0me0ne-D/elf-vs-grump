@@ -91,14 +91,14 @@ export class Game {
     ];
   }
 
-  // What the hint button says: the next useful step in plain words, and the place it is about.
+  // What the hint button says: which room is worth a visit, but not the exact place.
   advice() {
-    const here = this.room(this.elf), all = this.targets(), close = (a, b) => (b.room === here.id) - (a.room === here.id) || Math.abs(a.at - this.elf.x) - Math.abs(b.at - this.elf.x);
-    const where = (t) => (t.room === here.id ? '' : ` in ${ROOMS.find((r) => r.id === t.room).title}`);
-    const ready = all.filter((t) => t.kind === 'prank' && this.items.includes(t.item)).sort(close)[0], look = all.filter((t) => t.kind === 'search').sort(close)[0];
-    if (ready) return { target: ready, text: `You have: ${ITEMS[ready.item].name}. Click ${ready.name}${where(ready)} to use it there.` };
-    if (look && this.litCount + Object.values(this.pranks).filter((p) => p === 'set').length < PRANKS.length) return { target: look, text: `You need things for your pranks. Click ${look.name}${where(look)} to search it.` };
-    return { target: null, text: 'All pranks are set. Hide, and let him find your surprises.' };
+    const here = this.room(this.elf).id, all = this.targets(), first = (list) => list.find((t) => t.room === here) || list[0];
+    const where = (t) => (t.room === here ? 'this room' : ROOMS.find((r) => r.id === t.room).title);
+    const ready = first(all.filter((t) => t.kind === 'prank' && this.items.includes(t.item))), look = first(all.filter((t) => t.kind === 'search'));
+    if (ready) return `${ITEMS[ready.item].name}: something in ${where(ready)} could use that.`;
+    if (look && this.litCount + Object.values(this.pranks).filter((p) => p === 'set').length < PRANKS.length) return look.room === here ? 'There are still places to search in this room. Watch for a twinkle.' : `Nothing left to search here. Have a look round ${where(look)}.`;
+    return 'All pranks are set. Hide, and let him find your surprises.';
   }
 
   leaveHide() {

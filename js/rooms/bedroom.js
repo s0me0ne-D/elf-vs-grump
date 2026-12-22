@@ -70,15 +70,15 @@ export default {
     },
     {
       id: 'shoes', item: 'shoes', at: 930, x: 946, y: 782, r: 50, name: 'the slippers', shows: true, effect: 'jingle',
-      need: 'Grey slippers. I know a shoemaker who would cry.',
+      need: 'Old plaid slippers. I know a shoemaker who would cry.',
       set: 'Curly toes and bells. A classic.',
       shout: 'My feet JINGLE?!', melt: 'They do fit nicely.',
     },
   ],
 
   hides: [
-    { id: 'screen', name: 'the folding screen', at: 300, x: 228, y: 615, r: 112, hx: 318, hy: 772 },
-    { id: 'bed', name: 'the bed', at: 890, x: 880, y: 640, r: 72, hx: 960, hy: 790, not: 'nap', sound: 'rustle' },
+    { id: 'screen', name: 'the folding screen', at: 300, x: 228, y: 615, r: 112, hx: 336, hy: 772 },
+    { id: 'bed', name: 'the bed', at: 890, x: 880, y: 640, r: 72, hx: 960, hy: 738, not: 'nap', sound: 'rustle' },
   ],
 
   round: [
