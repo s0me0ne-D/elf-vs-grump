@@ -64,7 +64,7 @@ export class Game {
   // The way to a place on the other floor leads over the stairs.
   route(target) {
     const e = this.elf, floor = e.stair ? e.stair.to : e.floor;
-    if (target.kind === 'stairs' && target.floor === floor) return { kind: 'stairs', x: target.at, to: 1 - floor };
+    if (target.kind === 'stairs') return e.stair ? null : { kind: 'stairs', x: STAIRS[floor].at, to: 1 - floor }; // both ends mean the same: to the other floor
     const to = target.floor ?? floor, x = this.reach(target.at, to);
     return to === floor ? { ...target, x } : { kind: 'stairs', x: STAIRS[floor].at, to, then: { ...target, x } };
   }

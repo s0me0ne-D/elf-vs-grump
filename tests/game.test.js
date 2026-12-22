@@ -179,3 +179,44 @@ test('the picture keeps moving after the last heart and after the win', () => {
     assert.ok(g.over === 'lost' || Math.abs(g.elf.x - g.grump.x) < 400);
   }
 });
+
+test('a click on either end of the stairs, from either floor and at any moment, never leaves the elf stuck', () => {
+  const ends = STAIRS.map((s) => ({ ...s, kind: 'stairs' }));
+  for (const from of [0, 1]) for (const first of ends) for (const second of [null, ...ends]) for (const after of [0.3, 1, 2.5]) {
+    const g = make();
+    g.grump.left = Infinity;
+    Object.assign(g.elf, { floor: from, x: 1700 });
+    g.order(first, false);
+    run(g, after);
+    if (second) g.order(second, false);
+    run(g, 12);
+    assert.equal(g.elf.stair ?? null, null);
+    if (!second) assert.equal(g.elf.floor, 1 - from);
+  }
+});
+
+test('wherever a player clicks, the elf can always walk on', () => {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  for (let n = 0; n < 60; n++) {
+    const g = make();
+    let next = 0, stairs = 0;
+    run(g, 90, () => {
+      const e = g.elf;
+      stairs = e.stair ? stairs + DT : 0;
+      assert.ok(stairs < 4 && Number.isFinite(e.x) && (e.floor === 0 || e.floor === 1), JSON.stringify(e));
+      if (g.time < next) return;
+      next = g.time + Math.random() * 2.5;
+      const floor = pick([0, 1]), all = g.targets(), key = Math.random();
+      if (key < 0.15) g.steer(pick([-1, 0, 1]), key < 0.05);
+      else g.order(key < 0.4 ? pick(all.filter((t) => t.kind === 'stairs')) : key < 0.8 ? pick(all) : { kind: 'walk', floor, at: Math.random() * 3752 }, Math.random() < 0.3);
+    });
+    if (g.over) continue;
+    g.hearts = 9; // being found on the way does not matter here
+    g.steer(0);
+    run(g, 3);
+    const to = { kind: 'walk', floor: 1 - g.elf.floor, at: 900 };
+    run(g, 60, () => { if (!g.elf.goal && !g.elf.stair) g.order(to, false); });
+    run(g, 40, () => { if (g.elf.floor !== to.floor || Math.abs(g.elf.x - 900) > 1) { if (!g.elf.goal && !g.elf.stair) g.order(to, false); } });
+    assert.ok(g.elf.floor === to.floor, JSON.stringify(g.elf));
+  }
+});

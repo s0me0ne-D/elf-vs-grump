@@ -6,6 +6,6 @@ export default {
   title: 'the hall',
   w: 552,
   front: 'posts',
-  stairs: { name: 'Go upstairs', at: 276, x: 276, y: 470, r: 130 },
+  stairs: { at: 276, x: 276, y: 470, r: 130 },
   spots: [], pranks: [], hides: [], round: [], items: {}, crops: {},
 };

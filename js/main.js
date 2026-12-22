@@ -506,7 +506,7 @@ function overlays(s, m) {
   const lab = $('label');
   lab.hidden = !(running && hover);
   if (hover && running) {
-    lab.textContent = hover.kind === 'hide' ? `Hide behind ${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
+    lab.textContent = hover.kind === 'hide' ? `Hide behind ${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.kind === 'stairs' ? (s.elf.floor ? 'Go downstairs' : 'Go upstairs') : hover.name[0].toUpperCase() + hover.name.slice(1);
     const half = lab.offsetWidth / 2 + 8, [x, y] = toPage(hover.x, hover.y - hover.r * 0.8);
     lab.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
     lab.style.top = Math.max(view.top + lab.offsetHeight, y) + 'px';
