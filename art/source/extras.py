@@ -1,4 +1,4 @@
-from chars import *
+from lib import *
 from scipy.spatial import cKDTree
 from PIL import Image,ImageDraw,ImageFilter
 import os
