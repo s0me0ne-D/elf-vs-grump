@@ -101,6 +101,10 @@ export const sfx = {
       noise(t, 0.12, 380 + Math.random() * 300, 4, 0.18);
     }
   },
+  // The kettle's carol: the first notes of "Shchedryk" on a breathy whistle.
+  whistle() { if (ctx) [0, -1, 0, -3, 0, -1, 0, -3].forEach((n, i) => { const t = ctx.currentTime + i * 0.17; tone(hz(94 + n), t, 0.2, { gain: 0.1, attack: 0.03 }); noise(t, 0.16, hz(94 + n), 14, 0.35); }); },
+  cuckoo() { if (ctx) for (let k = 0; k < 3; k++) [76, 72].forEach((n, i) => { const t = ctx.currentTime + k * 0.62 + i * 0.25; tone(hz(n), t, 0.27, { gain: 0.24, attack: 0.03 }); tone(hz(n) * 2, t, 0.2, { gain: 0.05, attack: 0.03 }); }); },
+  giggle() { if (ctx) for (let k = 0; k < 9; k++) tone(hz(86 + (k * 5) % 9), ctx.currentTime + k * 0.09, 0.08, { type: 'triangle', gain: 0.12, to: hz(91 + (k * 5) % 9) }); },
   snore() { if (ctx) noise(ctx.currentTime, 1.1, 170, 5, 0.22, 330); },
   caught() { if (ctx) [64, 63, 62, 57].forEach((n, i) => tone(hz(n), ctx.currentTime + i * 0.13, 0.3, { type: 'square', gain: 0.07 })); },
   sparkle() { if (ctx) for (let i = 0; i < 14; i++) tone(hz(84 + Math.floor(Math.random() * 20)), ctx.currentTime + i * 0.05, 0.3, { gain: 0.06 }); },

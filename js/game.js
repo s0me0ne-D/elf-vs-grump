@@ -1,8 +1,17 @@
 // Rules of the game: the elf, the grump and his round, pranks, hiding and being caught.
-import { STAGE, SPOTS, ITEMS, EXTRAS, PRANKS, HIDES, ROUND } from './level.js';
+import { ROOM, ROOMS, SPOTS, ITEMS, EXTRAS, PRANKS, HIDES, ROUND, WALK, START, STAR_TIME, roomAt } from './house.js';
 import { sfx, setTension } from './audio.js';
 
-const ELF_WALK = 185, ELF_RUN = 340, GRUMP_WALK = 104, LEFT = 70, RIGHT = 1530;
+const ELF_WALK = 185, ELF_RUN = 340, GRUMP_WALK = 104;
+const KINDS = Object.keys(ITEMS);
+
+// What he notices at a stop: `loud` running within `far` pixels, and anyone at all within `near`.
+const SENSES = {
+  doze: { far: 760, loud: 1.1, near: 100, close: 0.45 },
+  warm: { far: 640, loud: 1.7, near: 135, close: 0.62 },
+  stir: { far: 430, loud: 1.3, near: 120, close: 0.62 },
+  sip: { far: 760, loud: 1.7, near: 350, close: 1.1 },
+};
 const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 
 export class Game {
@@ -15,15 +24,21 @@ export class Game {
     this.items = [];
     this.found = {};
     this.pranks = Object.fromEntries(PRANKS.map((p) => [p.id, 'idle'])); // idle, set, done
-    this.light = PRANKS.map(() => 0);
+    this.light = Object.fromEntries(ROOMS.map((r) => [r.id, r.pranks.length ? r.pranks.map(() => 0) : [0]])); // each room lights up part by part
+    this.magic = {};
     this.changed = {};
-    this.dirty = true;
+    this.dirty = {}; // rooms whose picture has to be put together again
     this.over = null;
-    this.stash = Object.fromEntries(shuffle(SPOTS).map((s, i) => [s.id, i < 4 ? Object.keys(ITEMS)[i] : EXTRAS[i - 4].id]));
-    this.elf = { x: 480, y: STAGE.floor, dir: 1, anim: 'elf_idle', t: 0, goal: null, run: false, hide: null, hop: 0, safe: 0, busy: null };
-    this.grump = { x: RIGHT + 330, dir: -1, anim: 'grump_walk', t: 0, stop: ROUND.length - 1, state: 'away', left: ROUND.at(-1).time + 3, seen: 0, say: null };
+    this.stash = Object.fromEntries(shuffle(SPOTS).map((s, i) => [s.id, KINDS[i] || EXTRAS[(i - KINDS.length) % EXTRAS.length].id]));
+    this.elf = { x: START.elf, floor: 0, dir: 1, anim: 'elf_idle', t: 0, goal: null, run: false, hide: null, hop: 0, safe: 0, busy: null };
+    const stop = ROUND[START.stop];
+    this.grump = { x: stop.go, floor: stop.floor, dir: 1, anim: 'grump_' + stop.does, t: 0, stop: START.stop, state: stop.does, left: START.wait, seen: 0, say: null };
     this.fx = [];
   }
+
+  room(who) { return roomAt(who.x, who.floor); }
+  together() { return this.room(this.elf) === this.room(this.grump); }
+  reach(x) { const [a, b] = WALK[this.elf.floor]; return Math.max(a, Math.min(b, x)); }
 
   // ---------------------------------------------------------------- player input
   order(target, run) {
@@ -33,14 +48,14 @@ export class Game {
     e.run = run;
     if (e.hide && target.kind === 'hide' && target.id === e.hide.id) return;
     if (e.hide) this.leaveHide();
-    e.goal = { ...target, x: Math.max(LEFT, Math.min(RIGHT, target.at)) };
+    e.goal = { ...target, x: this.reach(target.at) };
   }
 
   steer(dir, run) {
     const e = this.elf;
     if (this.over || e.stun > 0) return;
     if (dir && e.hide) this.leaveHide();
-    if (dir) { e.goal = { kind: 'steer', x: dir > 0 ? RIGHT : LEFT }; e.run = run; e.busy = null; } else if (e.goal?.kind === 'steer') e.goal = null;
+    if (dir) { e.goal = { kind: 'steer', x: this.reach(dir * Infinity) }; e.run = run; e.busy = null; } else if (e.goal?.kind === 'steer') e.goal = null;
   }
 
   // What the action key would do from here.
@@ -70,10 +85,13 @@ export class Game {
     this.moveElf(dt);
     this.moveGrump(dt);
     if (!this.over) this.watch(dt);
-    this.light.forEach((v, i) => {
-      const goal = this.litCount > i ? 1 : 0;
-      if (v !== goal) { this.light[i] = Math.min(goal, v + dt * 0.9); this.dirty = true; }
-    });
+    for (const r of ROOMS) {
+      const light = this.light[r.id], done = r.pranks.filter((p) => this.pranks[p.id] === 'done').length;
+      light.forEach((v, i) => {
+        const goal = r.pranks.length ? (done > i ? 1 : 0) : this.litCount / PRANKS.length;
+        if (v < goal) { light[i] = Math.min(goal, v + dt * 0.9); this.dirty[r.id] = true; }
+      });
+    }
     for (const p of this.fx) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g || 0) * dt; }
     this.fx = this.fx.filter((p) => p.life > 0);
   }
@@ -88,7 +106,7 @@ export class Game {
     e.moving = false;
     if (e.stun > 0) {
       e.stun -= dt;
-      if (e.stun <= 0 && !this.over) { e.safe = 5; this.order({ ...HIDES[0], kind: 'hide' }, true); }
+      if (e.stun <= 0 && !this.over) { e.safe = 5; const h = this.refuge(); if (h) this.order({ ...h, kind: 'hide' }, true); }
       return;
     }
     if (this.over) return;
@@ -106,7 +124,7 @@ export class Game {
         e.moving = true;
         this.act('elf_walk');
         e.steps = (e.steps || 0) + v;
-        if (e.steps > (e.run ? 62 : 42)) { e.steps = 0; sfx.step(e.run); if (e.run) this.puff(e.x - e.dir * 20, STAGE.floor - 6, 2); }
+        if (e.steps > (e.run ? 62 : 42)) { e.steps = 0; sfx.step(e.run); if (e.run) this.puff(e.x - e.dir * 20, ROOM.floor - 6, 2); }
         return;
       }
       e.x = e.goal.x;
@@ -118,12 +136,19 @@ export class Game {
     this.act('elf_idle');
   }
 
+  // The closest free hiding place that does not lead past the grump.
+  refuge() {
+    const e = this.elf, g = this.grump, free = HIDES.filter((h) => h.floor === e.floor && h.not !== g.state && ROUND[g.stop].does !== h.not);
+    const past = (h) => (Math.sign(h.at - e.x) === Math.sign(g.x - e.x) && Math.abs(h.at - e.x) > Math.abs(g.x - e.x) ? 1500 : 0);
+    return free.sort((a, b) => Math.abs(a.at - e.x) + past(a) - Math.abs(b.at - e.x) - past(b))[0];
+  }
+
   act(anim) { const e = this.elf; if (e.anim !== anim) { e.anim = anim; e.t = 0; } }
 
   arrive(g) {
     const e = this.elf;
     if (g.kind === 'hide') {
-      if (g.id === 'chair' && this.grump.state === 'doze') return this.ui.toast('Too risky. He is sitting right there!');
+      if (g.not && this.grump.state === g.not) return this.ui.toast('Too risky. He is sitting right there!');
       return this.tuck(g);
     }
     if (g.kind === 'search') {
@@ -133,7 +158,7 @@ export class Game {
     }
     if (g.kind === 'prank') {
       if (!this.items.includes(g.item)) return this.ui.toast(g.need);
-      if (g.id === 'chair' && this.grump.state === 'doze') return this.ui.toast('Not while he is sitting on it!');
+      if (g.not && this.grump.state === g.not) return this.ui.toast('Not while he is sitting on it!');
       e.busy = { left: 1.3, total: 1.3, then: () => this.setPrank(g) };
       sfx.rustle();
     }
@@ -147,7 +172,7 @@ export class Game {
     e.hop = 0.22;
     e.goal = null;
     this.act('elf_idle');
-    if (h.id === 'tree') sfx.rustle();
+    if (h.sound) sfx[h.sound]();
   }
 
   find(s) {
@@ -171,7 +196,7 @@ export class Game {
   setPrank(p) {
     this.items = this.items.filter((i) => i !== p.item);
     this.pranks[p.id] = 'set';
-    if (p.id === 'portrait' || p.id === 'sign') { this.changed[p.id] = true; this.dirty = true; }
+    if (p.shows) { this.changed[p.id] = true; this.dirty[p.room] = true; }
     this.elf.joy = 0.75;
     sfx.set();
     this.sparks(p.x, p.y, 16);
@@ -189,28 +214,32 @@ export class Game {
       const d = stop.go - g.x, v = GRUMP_WALK * dt;
       show('grump_walk');
       if (Math.abs(d) > v) {
+        const from = this.room(g);
         g.dir = Math.sign(d);
         g.x += g.dir * v;
         g.steps = (g.steps || 0) + v;
-        if (g.steps > 44) { g.steps = 0; if (g.x < STAGE.w + 60) sfx.thud(); }
+        if (g.steps > 44) { g.steps = 0; if (Math.abs(g.x - this.elf.x) < 1500) sfx.thud(); }
+        this.announce(from, stop);
         return;
       }
       g.x = stop.go;
       g.left = stop.time;
       g.state = stop.does;
-      if (stop.prank && this.pranks[stop.prank] === 'set') return this.trigger(PRANKS.find((p) => p.id === stop.prank));
-      if (stop.does === 'away') { this.chain = 0; this.ui.toast('He is off to the kitchen for more cocoa.'); }
+      if (g.stop === 0) this.chain = 0;
+      if (stop.prank && this.pranks[stop.prank] === 'set') this.trigger(PRANKS.find((p) => p.id === stop.prank));
       return;
     }
     g.left -= dt;
     if (g.state === 'doze') {
       show('grump_doze');
       g.snore = (g.snore || 0) - dt;
-      if (g.snore <= 0) { g.snore = 2.4; sfx.snore(); this.fx.push({ type: 'z', x: 1408, y: 400, vx: 12, vy: -34, life: 2.2, max: 2.2 }); }
-    } else if (g.state === 'warm') show('grump_warm');
-    else if (g.state === 'away') { g.x = STAGE.w + 290; } else if (g.queue) {
-      show(g.queue[0].anim);
-    }
+      if (g.snore <= 0) {
+        const r = this.room(g), [x, y] = r.fixed.doze.z;
+        g.snore = 2.4;
+        if (this.together()) sfx.snore();
+        this.fx.push({ type: 'z', x: r.x + x, y: r.y + y, vx: 12, vy: -34, life: 2.2, max: 2.2 });
+      }
+    } else if (g.queue) show(g.queue[0].anim); else show('grump_' + g.state);
     if (g.left > 0 || this.over) return;
     if (g.queue) {
       const last = g.queue.shift();
@@ -221,7 +250,14 @@ export class Game {
     }
     g.state = 'walk';
     g.stop = (g.stop + 1) % ROUND.length;
-    if (g.stop === 0) { g.x = STAGE.w + 250; sfx.grumble(3); this.ui.toast('Footsteps! He is coming back.'); }
+  }
+
+  // Tells the player when the grump is about to walk in, and when he has gone to another room.
+  announce(from, stop) {
+    const g = this.grump, mine = this.room(this.elf), soon = roomAt(g.x + g.dir * GRUMP_WALK * 2.4, g.floor);
+    if (soon === mine && from !== mine && stop.room === mine.id) {
+      if (g.warned !== g.stop) { g.warned = g.stop; sfx.grumble(3); this.ui.toast('Footsteps! He is coming in.'); }
+    } else if (from === mine && this.room(g) !== mine && stop.room !== mine.id) this.ui.toast(`He is off to ${ROOMS.find((r) => r.id === stop.room).title}.`);
   }
 
   play(...queue) {
@@ -245,9 +281,7 @@ export class Game {
       { anim: 'grump_shock', time: 1.25, start: () => {
         this.say(p.shout, 2.9);
         sfx.gasp();
-        if (p.id === 'chair') { sfx.jingle(16, 0.09); for (let i = 0; i < 9; i++) this.fx.push({ type: 'note', x: g.x + (Math.random() - 0.5) * 200, y: 620, vx: (Math.random() - 0.5) * 120, vy: -130 - Math.random() * 120, g: 60, life: 1.7, max: 1.7, n: i }); }
-        if (p.id === 'fire') { this.magic = true; sfx.sparkle(); this.sparks(797, 640, 40, 260); }
-        if (p.id === 'portrait' || p.id === 'sign') sfx.sparkle();
+        this.react(p);
       } },
       { anim: 'grump_angry', time: 1.9, start: () => sfx.grumble(9) },
       { anim: 'grump_happy', time: 2.3, start: () => {
@@ -261,22 +295,35 @@ export class Game {
     );
   }
 
+  // Sounds and sparkle of a prank that has just worked.
+  react(p) {
+    const notes = (x, y, n) => { for (let i = 0; i < n; i++) this.fx.push({ type: 'note', x: x + (Math.random() - 0.5) * 200, y, vx: (Math.random() - 0.5) * 120, vy: -130 - Math.random() * 120, g: 60, life: 1.7, max: 1.7, n: i }); };
+    if (p.effect === 'jingle') { sfx.jingle(16, 0.09); notes(this.grump.x, 620, 9); }
+    if (p.effect === 'magic') {
+      const r = ROOMS.find((k) => k.id === p.room), [x, y] = r.fire.sparks;
+      this.magic[p.room] = true;
+      sfx.sparkle();
+      this.sparks(r.x + x, r.y + y, 40, 260);
+    }
+    if (p.effect === 'whistle') { sfx.whistle(); notes(p.x - 60, p.y, 9); }
+    if (p.effect === 'cuckoo') { sfx.cuckoo(); this.sparks(p.x, p.y - 30, 18); }
+    if (p.effect === 'giggle') { sfx.giggle(); this.sparks(p.x, p.y, 18); }
+    if (p.effect === 'sparkle') { sfx.sparkle(); this.sparks(p.x, p.y, 18); }
+  }
+
   // ---------------------------------------------------------------- does he notice?
   watch(dt) {
-    const e = this.elf, g = this.grump, near = Math.abs(e.x - g.x), loud = e.run && e.moving;
+    const e = this.elf, g = this.grump, near = Math.abs(e.x - g.x), loud = e.run && e.moving, here = this.together();
     let rate = 0;
-    if (!e.hide && e.safe <= 0 && !(e.stun > 0)) {
-      if (g.state === 'walk' && g.x < STAGE.w + 20) {
+    if (here && !e.hide && e.safe <= 0 && !(e.stun > 0)) {
+      const sense = SENSES[g.state];
+      if (g.state === 'walk') {
         const ahead = (e.x - g.x) * g.dir;
         if (ahead > -70) rate = near < 520 ? 2.6 : 1.5; else if (loud && near < 460) rate = 1.6; else if (near < 130) rate = 1.2;
-      } else if (g.state === 'warm') {
-        if (loud && near < 640) rate = 1.7; else if (near < 135) rate = 0.8;
-      } else if (g.state === 'doze') {
-        if (loud && near < 760) rate = 1.1; else if (near < 100) rate = 0.45;
-      }
+      } else if (sense) rate = loud && near < sense.far ? sense.loud : near < sense.near ? sense.close : 0;
     }
     g.seen = Math.max(0, Math.min(1, g.seen + (rate ? rate : -0.7) * dt));
-    setTension(g.state === 'walk' && g.x < STAGE.w + 200 ? 1 : 0);
+    setTension(here && g.state === 'walk' ? 1 : 0);
     if (g.seen >= 1) this.caught();
   }
 
@@ -307,12 +354,13 @@ export class Game {
     this.elf.hide = null;
     if (won) {
       sfx.win();
-      this.elf.x = Math.max(LEFT + 60, Math.min(this.elf.x, this.grump.x - 260));
+      this.elf.x = this.reach(this.grump.x + (this.grump.x > ROOM.w / 2 + this.room(this.grump).x ? -290 : 290)); // the elf comes to hug him
+      this.elf.dir = Math.sign(this.grump.x - this.elf.x);
       this.act('elf_joy');
       this.grump.state = 'happy';
       this.grump.queue = null;
       this.grump.anim = 'grump_happy';
-      this.score += this.hearts * 150 + Math.max(0, Math.round(300 - this.time));
+      this.score += this.hearts * 150 + Math.max(0, Math.round(2 * (STAR_TIME - this.time)));
     }
     setTimeout(() => this.ui.end(this), won ? 3600 : 2300);
   }

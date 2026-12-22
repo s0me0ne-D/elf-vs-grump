@@ -1,6 +1,6 @@
 // Page glue: input, camera, drawing order, screens. The rules live in game.js.
-import { STAGE, SPOTS, ITEMS, PRANKS, ROUND, HINTS } from './level.js';
-import { art, loadArt, composeScene, cutout, drawSprite, glow } from './art.js';
+import { ROOM, ROOMS, HOUSE, ROOFS, SPOTS, ITEMS, PRANKS, ROUND, HINTS, STAR_TIME, START, WALK } from './house.js';
+import { art, loadArt, composeRoom, drawCutout, drawSprite, glow, canvas } from './art.js';
 import { startAudio, setSound, pauseAudio, sound } from './audio.js';
 import { Game } from './game.js';
 
@@ -8,24 +8,47 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage'), g = stage.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const keys = new Set();
-let game = null, running = false, view = { s: 1, x: 0, y: 0 }, hover = null, hintUntil = 0, last = 0;
+const read = (k) => { try { return localStorage.getItem('elf-vs-grump-' + k); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem('elf-vs-grump-' + k, v); } catch { /* private window: nothing is kept */ } };
+let game = null, running = false, hover = null, hintUntil = 0, last = 0;
 
-// ---------------------------------------------------------------- layout
-// The whole room is always in view: it fits the space that the style sheet leaves beside the panel.
-function resize() {
-  const box = $('room').getBoundingClientRect(), s = Math.min(box.width / STAGE.w, box.height / STAGE.h);
-  const cw = STAGE.w * s, ch = STAGE.h * s, dpr = Math.min(devicePixelRatio || 1, 2, 1920 / cw);
-  view = { s, x: box.left + (box.width - cw) / 2, y: box.top + (box.height - ch) / 2 };
-  Object.assign(stage.style, { width: cw + 'px', height: ch + 'px', left: view.x + 'px', top: view.y + 'px' });
-  $('game').style.setProperty('--top', view.y + 'px');
-  stage.width = Math.round(cw * dpr);
-  stage.height = Math.round(ch * dpr);
-  if (art.scene) render(0);
+// ---------------------------------------------------------------- camera
+// It shows the elf's room as a whole and as much of the neighbouring rooms as fits. `s` is page pixels per house pixel.
+const view = { s: 1, w: 0, h: 0, left: 0, top: 0, cx: 0, cy: 0, zoom: +read('zoom') || 0 };
+const fit = () => Math.min(view.w / ROOM.w, view.h / ROOM.h);
+const farthest = () => Math.min(1, Math.min(view.w / (HOUSE.w + 120), view.h / (HOUSE.h + 160)) / fit());
+// Small windows start close to the room, big ones show more of the house. The mouse wheel changes it.
+const usual = () => Math.max(farthest(), Math.min(0.94, 1.03 - view.w / 7800));
+function zoomTo(z) {
+  view.zoom = Math.max(farthest(), Math.min(1.7, z));
+  write('zoom', view.zoom.toFixed(3));
 }
-const toStage = (e) => ({ x: (e.clientX - view.x) / view.s, y: (e.clientY - view.y) / view.s });
-const toPage = (x, y) => [x * view.s + view.x, y * view.s + view.y];
-// Marks drawn in the picture grow in small windows, so they stay readable.
-const mark = () => Math.max(1, Math.min(2, 0.5 / view.s));
+function aim(dt) {
+  const e = game?.elf || { x: START.elf, floor: 0 }, r = game ? game.room(e) : ROOMS[0];
+  const z = Math.max(farthest(), view.zoom || usual()), s = fit() * z;
+  view.s += (s - view.s) * (dt ? 1 - Math.exp(-dt * 9) : 1);
+  const w = view.w / view.s, h = view.h / view.s;
+  const keep = (v, lo, hi, size) => { const a = lo + size / 2, b = hi - size / 2; return Math.max(Math.min(a, b), Math.min(Math.max(a, b), v)); };
+  let x = keep(e.x, r.x, r.x + r.w, w), y = keep(r.y + 560, r.y, r.y + r.h, h);
+  x = w > HOUSE.w + 120 ? HOUSE.x + HOUSE.w / 2 : keep(x, HOUSE.x - 60, HOUSE.x + HOUSE.w + 60, w);
+  const k = dt && !calm ? 1 - Math.exp(-dt * 4.5) : 1;
+  view.cx += (x - view.cx) * k;
+  view.cy += (y - view.cy) * k;
+}
+function resize() {
+  const box = $('room').getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2, 2000 / box.width);
+  Object.assign(view, { w: box.width, h: box.height, left: box.left, top: box.top });
+  Object.assign(stage.style, { width: box.width + 'px', height: box.height + 'px', left: box.left + 'px', top: box.top + 'px' });
+  $('game').style.setProperty('--top', box.top + 'px');
+  stage.width = Math.round(box.width * dpr);
+  stage.height = Math.round(box.height * dpr);
+  aim(0);
+  if (art.rooms.living?.scene) render(0);
+}
+const toHouse = (e) => ({ x: (e.clientX - view.left - view.w / 2) / view.s + view.cx, y: (e.clientY - view.top - view.h / 2) / view.s + view.cy });
+const toPage = (x, y) => [(x - view.cx) * view.s + view.left + view.w / 2, (y - view.cy) * view.s + view.top + view.h / 2];
+// Marks drawn in the picture grow when the room is small, so they stay readable.
+const mark = () => Math.max(1, Math.min(2.4, 0.5 / view.s));
 
 // ---------------------------------------------------------------- input
 function pick(p) {
@@ -37,29 +60,31 @@ stage.addEventListener('pointerdown', (e) => {
   if (!running) return;
   e.preventDefault();
   stage.focus({ preventScroll: true });
-  const p = toStage(e), t = pick(p), now = performance.now();
+  const p = toHouse(e), t = pick(p), now = performance.now();
   const run = now - lastClick.time < 380 && Math.abs(p.x - lastClick.x) < 90;
   lastClick = { time: now, x: p.x };
   game.order(t || { kind: 'walk', at: p.x }, run);
-  if (!t) game.fx.push({ type: 'ring', x: Math.max(70, Math.min(1530, p.x)), y: STAGE.floor, vx: 0, vy: 0, life: 0.5, max: 0.5 });
+  if (!t) game.fx.push({ type: 'ring', x: Math.max(WALK[0][0], Math.min(WALK[0][1], p.x)), y: ROOM.floor, vx: 0, vy: 0, life: 0.5, max: 0.5 });
 });
 stage.addEventListener('pointermove', (e) => {
   if (!running) return;
-  hover = pick(toStage(e));
+  hover = pick(toHouse(e));
   stage.classList.toggle('can', !!hover);
 });
 stage.addEventListener('pointerleave', () => { hover = null; });
+stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo((view.zoom || usual()) * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 16 : 1))) * 0.0022)); }, { passive: false });
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === 'p' || k === 'escape') return togglePause();
   if (k === 'm') return $('mute').click();
+  if (k === '+' || k === '=' || k === '-') return zoomTo((view.zoom || usual()) * (k === '-' ? 0.88 : 1.14));
   if (!running) return;
   if (['arrowleft', 'arrowright', 'a', 'd', 'shift'].includes(k)) { keys.add(k); steer(); e.preventDefault(); }
   if (e.repeat) return;
   if (k === 'q') $('hint').click();
   if ((k === 'e' || k === ' ' || k === 'enter') && e.target.tagName !== 'BUTTON') { const t = game.nearest(); if (t) game.order(t, false); e.preventDefault(); }
-  if (k === 'h' || k === 'arrowdown') game.order(game.targets().filter((t) => t.kind === 'hide').sort((a, b) => Math.abs(a.at - game.elf.x) - Math.abs(b.at - game.elf.x))[0], keys.has('shift'));
+  if (k === 'h' || k === 'arrowdown') { const h = game.refuge(); if (h) game.order({ ...h, kind: 'hide' }, keys.has('shift')); }
 });
 addEventListener('keyup', (e) => { if (keys.delete(e.key.toLowerCase()) && running) steer(); });
 addEventListener('blur', () => { keys.clear(); if (running) steer(); });
@@ -84,24 +109,24 @@ const ui = {
     $('hearts').setAttribute('aria-label', `${s.hearts} of 3 hearts`);
     $('score').textContent = s.score;
     [...$('cozy').querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < s.litCount));
-    $('cozy').setAttribute('aria-label', `${s.litCount} of 4 pranks done`);
+    $('cozy').setAttribute('aria-label', `${s.litCount} of ${PRANKS.length} pranks done`);
     const now = s.items.join();
     if ($('pack').dataset.has !== now) {
       $('pack').dataset.has = now;
-      $('pack').innerHTML = [0, 1, 2, 3].map((i) => { const k = s.items[i]; return k ? `<b class="has"><img src="assets/item_${k}.webp" alt="${ITEMS[k].name}"></b>` : '<b></b>'; }).join('');
+      $('pack').className = s.items.length > 5 ? 'full' : '';
+      $('pack').innerHTML = Array.from({ length: Math.max(4, s.items.length) }, (_, i) => { const k = s.items[i]; return k ? `<b class="has"><img src="assets/item_${k}.webp" alt="${ITEMS[k].name}" title="${ITEMS[k].name}"></b>` : '<b></b>'; }).join('');
     }
   },
   end(s) {
     running = false;
-    const won = s.over === 'won', stars = won ? 1 + (s.hearts === 3) + (s.time < 210) : 0, best = Math.max(s.score, +(read('best') || 0));
+    const won = s.over === 'won', stars = won ? 1 + (s.hearts === 3) + (s.time < STAR_TIME) : 0, best = Math.max(s.score, +(read('best') || 0));
     if (won) write('best', best);
     show(won ? 'Merry Christmas, Grump!' : 'Out in the snow', won
-      ? `Four pranks in ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}. Score ${s.score}, best ${best}. ${s.hearts < 3 ? 'Stay unseen for another star.' : s.time >= 210 ? 'Finish within 3:30 for another star.' : 'A perfect visit.'}`
+      ? `All ${PRANKS.length} pranks in ${clock(s.time)}. Score ${s.score}, best ${best}. ${s.hearts < 3 ? 'Stay unseen for another star.' : s.time >= STAR_TIME ? `Finish within ${clock(STAR_TIME)} for another star.` : 'A perfect visit.'}`
       : 'He found you three times. The presents have moved, so take another look around.', 'Play again', stars, won);
   },
 };
-const read = (k) => { try { return localStorage.getItem('elf-vs-grump-' + k); } catch { return null; } };
-const write = (k, v) => { try { localStorage.setItem('elf-vs-grump-' + k, v); } catch { /* private window: nothing is kept */ } };
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 function show(title, text, button, stars = 0, withStars = false) {
   $('screen').hidden = false;
@@ -118,14 +143,15 @@ function show(title, text, button, stars = 0, withStars = false) {
   $('play').focus({ preventScroll: true });
 }
 
-let hintTimers = [];
+let hintTimers = [], failed = false;
 function begin() {
+  if (failed) return location.reload();
   startAudio();
   if (!game || game.over) {
     game = new Game(ui);
-    composeScene(game);
+    ROOMS.forEach((r) => composeRoom(r, game));
     hintTimers.forEach(clearTimeout);
-    if (!read('seen')) { hintTimers = HINTS.map((h, i) => setTimeout(() => running && ui.toast(h), 700 + i * 6500)); write('seen', 1); } else hintTimers = [setTimeout(() => ui.toast('He is in the kitchen. Be quick!'), 600)];
+    if (!read('seen-house')) { hintTimers = HINTS.map((h, i) => setTimeout(() => running && ui.toast(h), 700 + i * 6500)); write('seen-house', 1); } else hintTimers = [setTimeout(() => ui.toast('He is stirring his cocoa in the kitchen. Be quick!'), 600)];
     hintUntil = performance.now() + 4500;
   } else pauseAudio(false);
   $('screen').hidden = true;
@@ -149,7 +175,7 @@ $('pause').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => {
   hintUntil = performance.now() + 3000;
   const ready = game.items.map((i) => PRANKS.find((p) => p.item === i))[0], left = game.targets().filter((t) => t.kind === 'search').length;
-  ui.toast(ready ? `${ITEMS[ready.item].name}? Try ${ready.name}.` : left ? 'The glowing spots are worth a look.' : 'All set. Hide and let him find your surprises.');
+  ui.toast(ready ? `${ITEMS[ready.item].name}? Try ${ready.name} in ${ROOMS.find((r) => r.id === ready.room).title}.` : left ? 'The glowing spots are worth a look.' : 'All set. Hide and let him find your surprises.');
   stage.focus({ preventScroll: true });
 });
 $('mute').addEventListener('click', () => { setSound(!sound.on); $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; write('mute', sound.on ? '' : 1); stage.focus({ preventScroll: true }); });
@@ -160,34 +186,58 @@ const GLOWS = ['255,176,59', '255,91,64', '69,208,186', '255,216,107', '233,80,1
 const flakes = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), v: 0.05 + Math.random() * 0.09, s: 0.7 + Math.random() * 1.6, p: Math.random() * 6 }));
 
 function render(dt) {
-  const s = game, now = performance.now() / 1000, k = stage.width / STAGE.w;
-  if (s?.dirty) { composeScene(s); s.dirty = false; }
-  g.setTransform(k, 0, 0, k, 0, 0);
+  const s = game, now = performance.now() / 1000, W = stage.width, k = (W / view.w) * view.s;
+  if (s) for (const r of ROOMS) if (s.dirty[r.id]) { composeRoom(r, s); s.dirty[r.id] = false; }
+  const x0 = view.cx - view.w / 2 / view.s, y0 = view.cy - view.h / 2 / view.s, seen = (r) => r.x < x0 + W / k && r.x + r.w > x0 && r.y < y0 + stage.height / k && r.y + r.h > y0;
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
-  g.drawImage(art.scene, 0, 0, STAGE.w, STAGE.h);
-  snow(now);
-  fire(now, s?.magic);
+  g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#0a1424';
+  g.fillRect(0, 0, W, stage.height);
+  g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  outside(now, x0, y0, W / k, stage.height / k);
+  if (s) deepen(s.grump, dt);
+  for (const r of ROOMS) if (seen(r)) drawRoom(r, s, now);
   if (!s) return;
-  bulbs(now, s);
-
-  const e = s.elf, m = s.grump;
-  if (e.hide) {
-    const h = e.hide, up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
-    drawSprite(g, 'elf_idle', e.t, h.hx, h.hy - up, { scale: 0.80 });
-    g.drawImage(cutout(h.id), 0, 0, STAGE.w, STAGE.h);
-  }
   spots(now, s);
-  drawGrump(s, m, dt);
-  if (!e.hide) {
-    const up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
-    shadow(e.x, STAGE.floor, 74);
-    const fast = e.anim === 'elf_walk' && e.run ? 1.6 : 1;
-    drawSprite(g, e.anim, e.t, e.x, STAGE.floor - up, { flip: e.dir < 0, speed: fast, alpha: e.safe > 0 && e.stun <= 0 && Math.sin(now * 16) > 0 ? 0.6 : 1 });
-  }
-  if (e.busy) ring(e.x, 432, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f');
+  if (s.elf.busy) { const e = s.elf; ring(e.x, 432, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f'); }
+  drawPlan(s, s.grump, x0, W / k);
   effects(s);
-  overlays(s, m);
+  overlays(s, s.grump);
+}
+
+// One room: its picture, what moves in it, whoever is in it, and what stands in front of them.
+function drawRoom(r, s, now) {
+  const a = art.rooms[r.id];
+  g.save();
+  g.translate(r.x, r.y);
+  g.beginPath();
+  g.rect(0, 0, r.w, r.h);
+  g.clip();
+  g.drawImage(a.scene, 0, 0, r.w, r.h);
+  if (r.panes) snow(now, r.panes);
+  if (r.fire) fire(now, r.fire, s?.magic[r.id]);
+  if (r.steam) steam(now, r.steam, s);
+  if (s) {
+    bulbs(now, s.light[r.id], a.bulbs, r.w);
+    const e = s.elf, m = s.grump, hidden = e.hide && e.hide.room === r.id;
+    if (hidden) drawHidden(r, e);
+    if (Math.abs(m.x - r.x - r.w / 2) < r.w / 2 + 300) drawGrump(r, m);
+    if (!e.hide && Math.abs(e.x - r.x - r.w / 2) < r.w / 2 + 200) {
+      const x = e.x - r.x, up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
+      shadow(x, ROOM.floor, 74);
+      drawSprite(g, e.anim, e.t, x, ROOM.floor - up, { flip: e.dir < 0, speed: e.anim === 'elf_walk' && e.run ? 1.6 : 1, alpha: e.safe > 0 && !(e.stun > 0) && Math.sin(now * 16) > 0 ? 0.6 : 1 });
+    }
+  }
+  if (r.front) drawCutout(g, r, r.front);
+  g.restore();
+}
+
+function drawHidden(r, e) {
+  const h = e.hide, up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
+  drawSprite(g, 'elf_idle', e.t, h.hx - r.x, h.hy - r.y - up, { scale: h.scale || 0.8 });
+  if (!h.climb) drawCutout(g, r, h.id);
 }
 
 function shadow(x, y, r) {
@@ -199,39 +249,69 @@ function shadow(x, y, r) {
   g.globalAlpha = 1;
 }
 
-function drawGrump(s, m, dt) {
-  m.deep = (m.deep || 0) + ((m.state === 'warm' ? 1 : 0) - (m.deep || 0)) * Math.min(1, dt * 5);
-  const y = STAGE.floor - 34 * m.deep, scale = 1 - 0.05 * m.deep;
-  let top = y - 440, x = m.x;
-  if (m.anim === 'grump_doze') { drawSprite(g, m.anim, m.t, 0, 14); top = 352; x = 1330; } else if (x < STAGE.w + 280) {
-    shadow(x, y, 158 * scale);
-    drawSprite(g, m.anim, m.t, x, y, { flip: m.dir < 0, scale });
+// With his back to the room he stands a little deeper in it.
+function deepen(m, dt) { m.deep = (m.deep || 0) + ((m.state === 'warm' || m.state === 'stir' ? 1 : 0) - (m.deep || 0)) * Math.min(1, dt * 5); }
+
+function drawGrump(r, m) {
+  const y = ROOM.floor - 34 * m.deep, scale = 1 - 0.05 * m.deep;
+  if (m.anim === 'grump_doze') {
+    const f = r.fixed?.doze;
+    if (!f) return;
+    drawSprite(g, m.anim, m.t, 0, f.y);
+    m.top = [r.x + f.x, r.y + f.top];
+  } else {
+    shadow(m.x - r.x, y, 158 * scale);
+    drawSprite(g, m.anim, m.t, m.x - r.x, y, { flip: m.dir < 0, scale });
+    m.top = [m.x, r.y + y - 440];
   }
-  m.top = [x, top];
-  if (s.over || m.state === 'react') return;
-  // where he is off to next, in a paper circle; it peeks in from the edge while he is away
-  const next = m.state === 'walk' ? ROUND[m.stop] : ROUND[(m.stop + 1) % ROUND.length], u = mark(), bx = Math.min(x + (m.state === 'away' ? -400 : 0), STAGE.w - 22 - 38 * u), by = m.state === 'away' ? 455 : Math.max(96, top - 40 * u);
-  const pic = next.icon === 'mug' ? art.img.mug : art.icons[next.icon];
-  g.globalAlpha = 0.96;
-  g.fillStyle = '#f3e6c6';
-  g.beginPath();
-  g.arc(bx, by, 37 * u, 0, 7);
-  g.fill();
-  g.save();
-  g.beginPath();
-  g.arc(bx, by, 31 * u, 0, 7);
-  g.clip();
-  if (pic) g.drawImage(pic, bx - 31 * u, by - 31 * u, 62 * u, 62 * u);
-  g.restore();
-  const wait = m.state === 'walk' ? 0 : Math.max(0, m.left) / ROUND[m.stop].time;
-  if (wait) { g.strokeStyle = '#a8322a'; g.lineWidth = 5 * u; g.beginPath(); g.arc(bx, by, 35 * u, -1.571, -1.571 + 6.283 * Math.min(1, wait)); g.stroke(); }
+}
+
+// Where he is off to next, in a paper circle above his head. When he is out of view, the circle waits at the edge of the picture
+// on his side, with his face in it.
+function drawPlan(s, m, x0, w) {
+  if (s.over) return;
+  const next = m.state === 'walk' ? ROUND[m.stop] : ROUND[(m.stop + 1) % ROUND.length], u = mark(), room = s.room(m);
+  const side = m.x < x0 - 40 ? -1 : m.x > x0 + w + 40 ? 1 : 0, wait = m.state === 'walk' ? 0 : Math.max(0, m.left) / ROUND[m.stop].time;
+  const react = m.state === 'react', [tx, ty] = m.top || [m.x, 400];
+  if (react && !side) return;
+  let x = tx, y = Math.max(96, ty - 40 * u);
+  if (side) {
+    x = side < 0 ? x0 + 60 * u : x0 + w - 60 * u;
+    y = room.y + 400;
+    g.globalAlpha = 0.96;
+    g.fillStyle = '#f3e6c6';
+    g.beginPath();
+    g.moveTo(x + side * 57 * u, y);
+    g.lineTo(x + side * 34 * u, y - 17 * u);
+    g.lineTo(x + side * 34 * u, y + 17 * u);
+    g.fill();
+    disc(x, y, 40 * u, art.icons.face, wait);
+    if (!react) disc(x - side * 34 * u, y + 40 * u, 24 * u, art.icons[next.icon]);
+    return;
+  }
+  disc(x, y, 37 * u, art.icons[next.icon], wait);
   if (m.seen > 0.02) {
     g.fillStyle = m.seen > 0.6 ? '#a8322a' : '#dd9c2f';
     g.beginPath();
-    g.arc(bx + 33 * u, by - 27 * u, (13 + 13 * m.seen) * u, 0, 7);
+    g.arc(x + 33 * u, y - 27 * u, (13 + 13 * m.seen) * u, 0, 7);
     g.fill();
-    write2(m.seen > 0.6 ? '!' : '?', bx + 33 * u, by - 26 * u, (20 + 14 * m.seen) * u, '#f3e6c6');
+    write2(m.seen > 0.6 ? '!' : '?', x + 33 * u, y - 26 * u, (20 + 14 * m.seen) * u, '#f3e6c6');
   }
+}
+
+function disc(x, y, r, pic, wait = 0) {
+  g.globalAlpha = 0.96;
+  g.fillStyle = '#f3e6c6';
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fill();
+  g.save();
+  g.beginPath();
+  g.arc(x, y, r * 0.84, 0, 7);
+  g.clip();
+  if (pic) g.drawImage(pic, x - r * 0.84, y - r * 0.84, r * 1.68, r * 1.68);
+  g.restore();
+  if (wait) { g.strokeStyle = '#a8322a'; g.lineWidth = r * 0.135; g.beginPath(); g.arc(x, y, r * 0.945, -1.571, -1.571 + 6.283 * Math.min(1, wait)); g.stroke(); }
   g.globalAlpha = 1;
 }
 
@@ -261,40 +341,87 @@ function ring(x, y, r, part, color) {
   g.stroke();
 }
 
-function fire(now, magic) {
-  const f = art.meta.fire, i = Math.floor(now * 11) % f.n, sheet = magic ? art.img.magic : art.img.fire;
+function fire(now, at, magic) {
+  const f = art.meta.fire, i = Math.floor(now * 11) % f.n, [x, y, r] = at.glow;
+  g.save();
+  if (at.clip) { g.beginPath(); g.rect(...at.clip); g.clip(); }
   g.globalCompositeOperation = 'lighter';
-  g.drawImage(sheet, (i % f.cols) * f.w, Math.floor(i / f.cols) * f.h, f.w, f.h, f.x, f.y, f.w, f.h);
+  g.drawImage(magic ? art.img.magic : art.img.fire, (i % f.cols) * f.w, Math.floor(i / f.cols) * f.h, f.w, f.h, at.x, at.y, at.w, at.h);
+  g.restore();
+  if (at.bars) { g.fillStyle = '#120c09'; for (const b of at.bars) g.fillRect(b - 1.2, at.clip[1], 2.4, at.clip[3]); }
   const flick = calm ? 0.5 : 0.5 + 0.25 * Math.sin(now * 7.3) + 0.25 * Math.sin(now * 11.9);
-  const tint = magic ? GLOWS[Math.floor(now * 1.5) % 5] : '255,120,40';
-  glow(g, 797, 705, 250, tint, 0.12 + 0.07 * flick);
+  g.globalCompositeOperation = 'lighter';
+  glow(g, x, y, r, magic ? GLOWS[Math.floor(now * 1.5) % 5] : '255,120,40', 0.12 + 0.07 * flick);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
 }
 
-function snow(now) {
-  const W = art.meta.panes;
-  g.save();
-  g.beginPath();
-  for (const [x, y, w, h] of W) g.rect(x, y, w, h);
-  g.clip();
-  g.fillStyle = '#eef4ff';
-  const x0 = W[0][0], y0 = W[0][1], w = W[1][0] + W[1][2] - x0, h = W[2][1] + W[2][3] - y0;
-  for (const f of flakes) {
-    const y = (f.y + now * f.v) % 1;
-    g.globalAlpha = 0.75;
-    g.beginPath();
-    g.arc(x0 + ((f.x + 0.03 * Math.sin(now * 0.8 + f.p)) % 1) * w, y0 + y * h, f.s, 0, 7);
-    g.fill();
+// Slow puffs over the pots. `with` makes a puff wait for its prank.
+function steam(now, list, s) {
+  for (const p of list) {
+    if (p.with && !s?.changed[p.with]) continue;
+    for (let i = 0; i < 6; i++) {
+      const t = (now * 0.22 + i / 6) % 1, x = p.x + Math.sin(now * 0.9 + i * 2.1) * p.size * 0.5 * t;
+      glow(g, x, p.y - t * p.size * 3.4, p.size * (0.45 + 0.9 * t), '236,224,206', 0.24 * Math.sin(t * Math.PI));
+    }
   }
-  g.restore();
   g.globalAlpha = 1;
 }
 
-function bulbs(now, s) {
+function snow(now, panes) {
+  const x0 = Math.min(...panes.map((p) => p[0])), y0 = Math.min(...panes.map((p) => p[1])), w = Math.max(...panes.map((p) => p[0] + p[2])) - x0, h = Math.max(...panes.map((p) => p[1] + p[3])) - y0;
+  g.save();
+  g.beginPath();
+  for (const p of panes) g.rect(...p);
+  g.clip();
+  fall(now, x0, y0, w, h, 1);
+  g.restore();
+}
+function fall(now, x0, y0, w, h, size) {
+  g.fillStyle = '#eef4ff';
+  g.globalAlpha = 0.75;
+  for (const f of flakes) {
+    g.beginPath();
+    g.arc(x0 + ((f.x + 0.03 * Math.sin(now * 0.8 + f.p) + 1) % 1) * w, y0 + ((f.y + now * f.v) % 1) * h, f.s * size, 0, 7);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+// Around the house: the winter night, the roof edge above and the snow below.
+function outside(now, x0, y0, w, h) {
+  const { x, y, w: W, h: H } = HOUSE;
+  if (y0 < y || x0 < x || x0 + w > x + W || y0 + h > y + H) fall(now, x0, y0, w, h, 2.4);
+  const strip = (img, from, to, sy) => {
+    const a = Math.max(from, x0), b = Math.min(to, x0 + w);
+    if (a >= b) return;
+    g.save();
+    g.beginPath();
+    g.rect(a, sy, b - a, img.height);
+    g.clip();
+    for (let i = Math.floor((a - x) / img.width); x + i * img.width < b; i++) g.drawImage(img, x + i * img.width, sy);
+    g.restore();
+  };
+  for (const r of ROOFS) strip(art.img.eave, r.x - 90, r.x + r.w + 90, r.y - 300);
+  strip(art.img.snowbank, -Infinity, Infinity, y + H);
+  // the outer posts are the ones of the hall, and the snow goes on below the picture
+  const a = art.rooms.hall, post = 56;
+  g.drawImage(a.scene, 0, 0, post * a.scale, a.scene.height, x - post, y, post, H);
+  g.drawImage(a.scene, a.scene.width - post * a.scale, 0, post * a.scale, a.scene.height, x + W, y, post, H);
+  const below = y + H + 239;
+  if (y0 + h > below) {
+    const shade = g.createLinearGradient(0, below, 0, below + 700);
+    shade.addColorStop(0, '#525a70');
+    shade.addColorStop(1, '#0a1424');
+    g.fillStyle = shade;
+    g.fillRect(x0, below, w, y0 + h - below);
+  }
+}
+
+function bulbs(now, light, list, w) {
   g.globalCompositeOperation = 'lighter';
-  art.meta.bulbs.forEach(([x, y], i) => {
-    const v = s.light[Math.min(3, Math.floor((x / STAGE.w) * 4))];
+  list.forEach(([x, y], i) => {
+    const v = light[Math.max(0, Math.min(light.length - 1, Math.floor((x / w) * light.length)))];
     if (v > 0) glow(g, x, y, 34, GLOWS[i % 5], v * (0.32 + (calm ? 0 : 0.22 * Math.sin(now * 2.2 + i * 2.1))));
   });
   g.globalCompositeOperation = 'source-over';
@@ -335,17 +462,17 @@ function overlays(s, m) {
   if (on) {
     if (say.textContent !== m.say.text) say.textContent = m.say.text;
     say.style.fontSize = Math.max(14, Math.min(21, 28 * view.s)) + 'px';
-    const half = say.offsetWidth / 2 + 8, [x, y] = toPage(m.top[0], m.top[1] + 24);
+    const half = say.offsetWidth / 2 + 8, [x, y] = toPage(...(m.top || [m.x, 400]));
     say.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
     say.style.top = Math.max(say.offsetHeight + 4, y) + 'px';
   }
   const lab = $('label');
   lab.hidden = !(running && hover);
   if (hover && running) {
-    lab.textContent = hover.kind === 'hide' ? `Hide behind ${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
+    lab.textContent = hover.kind === 'hide' ? `Hide ${hover.climb ? '' : 'behind '}${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
     const half = lab.offsetWidth / 2 + 8, [x, y] = toPage(hover.x, hover.y - hover.r * 0.8);
     lab.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
-    lab.style.top = Math.max(view.y + lab.offsetHeight, y) + 'px';
+    lab.style.top = Math.max(view.top + lab.offsetHeight, y) + 'px';
   }
 }
 
@@ -357,20 +484,22 @@ function loop(t) {
   last = t;
   const dt = Math.min(0.1, gap / 1000);
   if (running) game.update(dt);
+  aim(dt);
   render(dt);
 }
 
 // ---------------------------------------------------------------- start
 addEventListener('resize', resize);
 if (read('mute')) { setSound(false); $('mute').textContent = 'Sound off'; }
-loadArt((p) => { $('play').textContent = `Loading ${Math.round(p * 100)}%`; }).then(async () => {
-  art.img.mug = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/item_mug.webp'; });
-  composeScene({ light: [0, 0, 0, 0], changed: {} });
+$('cozy').querySelector('span').insertAdjacentHTML('afterend', PRANKS.map(() => '<i></i>').join(''));
+loadArt((p) => { if (!failed) $('play').textContent = `Loading ${Math.round(p * 100)}%`; }).then(() => {
+  const blank = { light: Object.fromEntries(ROOMS.map((r) => [r.id, [0]])), changed: {} };
+  ROOMS.forEach((r) => composeRoom(r, blank));
   resize();
   $('play').disabled = false;
   $('play').textContent = 'Sneak in';
   $('play').focus({ preventScroll: true });
   requestAnimationFrame(loop);
-}).catch((e) => { $('lead').textContent = `${e.message}. Check the connection and reload the page.`; $('play').textContent = 'Reload'; $('play').disabled = false; $('play').onclick = () => location.reload(); });
+}).catch((e) => { failed = true; $('lead').textContent = `${e.message}. Check the connection and reload the page.`; $('play').textContent = 'Reload'; $('play').disabled = false; });
 
-if (location.hash === '#debug') Object.defineProperty(window, 'debug', { get: () => ({ game, view, SPOTS }) });
+if (location.hash === '#debug') Object.defineProperty(window, 'debug', { get: () => ({ game, view, SPOTS, ROOMS }) });

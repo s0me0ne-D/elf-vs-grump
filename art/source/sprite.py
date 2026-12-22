@@ -17,7 +17,8 @@ def character(who,mood,dens,look=None):
 MID=(.30,0,.70,.80)
 JOBS={'elf':('elf','sneak',None,14,[('walk',10),('idle',8),('search',6)],MID),'elf_joy':('elf','joy',(0,-1,.05),11,[('joy',8)],MID),'elf_shock':('elf','shock',(.5,-1,.1),11,[('shock',5)],MID),
 'grump':('grump','grumpy',(-.25,-1,-.1),11,[('walk',10),('warm',6)],MID),'grump_angry':('grump','angry',None,11,[('angry',8)],MID),'grump_shock':('grump','shock',(0,-1,-.1),11,[('shock',5)],MID),
-'grump_happy':('grump','happy',(0,-1,0),11,[('happy',8)],MID),'grump_doze':('grump','sleep',None,11,[('doze',8)],(.66,0,1,.75))}
+'grump_happy':('grump','happy',(0,-1,0),11,[('happy',8)],MID),'grump_doze':('grump','sleep',None,11,[('doze',8)],(.66,0,1,.75)),
+'grump_kitchen':('grump','grumpy',None,11,[('stir',8),('sip',14)],MID)}
 if __name__=='__main__':
     who,mood,look,spp,todo,border=JOBS[sys.argv[1]];out=os.path.abspath(sys.argv[2]);os.makedirs(out,exist_ok=True)
     clear();r,bones=character(who,mood,.6,look);stage(1600,900,spp);R=bpy.context.scene.render;R.use_border=R.use_crop_to_border=True;R.border_min_x,R.border_min_y,R.border_max_x,R.border_max_y=border

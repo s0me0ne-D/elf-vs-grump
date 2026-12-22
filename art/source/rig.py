@@ -101,4 +101,4 @@ def grump_bones(p):
     g=lambda k,d:p.get(k,d);W=T(*g('at',(0,0,0)))@Rz(g('face',0))@S(*g('size',(1,1,1)));body=W@T(*g('root',(0,0,0)))@about((0,0,.35),rot(g('body',(0,0,0)))@S(*g('squash',(1,1,1))));B={'body':body,'head':body@about((0,.02,1.16),rot(g('head',(0,0,0))))}
     for s in(-1,1):
         P=GA[s];sh,el=arm(p,s,P);u=body@about(P[0],sh);B[f'up{s}']=u;B[f'fore{s}']=u@about(P[1],el);B[f'foot{s}']=W@T(*g(f'foot{s}',(0,0,0)))@about((s*.26,0,.13),Rx(g(f'pitch{s}',0)))
-    m=V(.40,-.47,.90);h=(B['fore1']@V(*m,1.))[:3];B['mug']=T(*h)@Rz(g('face',0))@S(*g('size',(1,1,1)))@rot(g('mug',(0,0,0)))@T(*-m);return B
+    m=V(.40,-.47,.90);h=(B['fore1']@V(*m,1.))[:3]+V(*g('mugat',(0,0,0)));B['mug']=T(*h)@Rz(g('face',0))@S(*g('size',(1,1,1)))@rot(g('mug',(0,0,0)))@T(*-m);return B

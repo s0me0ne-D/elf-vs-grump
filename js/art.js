@@ -1,5 +1,5 @@
 // Loads the pre-rendered pictures and draws them. No 3D happens in the browser.
-import { STAGE, ICON_CROPS } from './level.js';
+import { ROOM, ROOMS } from './house.js';
 
 const load = (src) => new Promise((ok, fail) => {
   const i = new Image();
@@ -7,27 +7,39 @@ const load = (src) => new Promise((ok, fail) => {
   i.onerror = () => fail(new Error('Could not load ' + src));
   i.src = src;
 });
+const json = async (src) => {
+  const r = await fetch(src);
+  if (!r.ok) throw new Error('Could not load ' + src);
+  return r.json();
+};
 
-export const art = { sprites: {}, img: {}, icons: {} };
+// sprites: the characters; img: pictures every room shares; rooms: each room's own pictures, its data and its finished picture `scene`.
+export const art = { sprites: {}, img: {}, icons: {}, rooms: {} };
 
 export async function loadArt(progress) {
-  const meta = await (await fetch('assets/art.json')).json();
-  const files = ['dark', 'lit', 'fire', 'magic', 'mask_tree', 'mask_chair', ...meta.patches.map((p) => p.file)];
-  const sheets = Object.entries(meta.sprites);
-  let done = 0;
-  const tick = (p) => p.then((v) => { progress(++done / (files.length + sheets.length)); return v; });
-  await Promise.all([
-    ...files.map((f) => tick(load(`assets/${f}.webp`)).then((i) => { art.img[f] = i; })),
-    ...sheets.map(([name, s]) => tick(load(`assets/${name}.webp`)).then((img) => { art.sprites[name] = { ...s, img }; })),
-  ]);
+  const [meta, ...own] = await Promise.all([json('assets/art.json'), ...ROOMS.map((r) => json(`assets/${r.id}/room.json`))]);
+  const jobs = [];
+  const want = (src, keep) => jobs.push(() => load(`assets/${src}.webp`).then(keep));
   art.meta = meta;
-  art.scene = canvas(meta.plate[0], meta.plate[1]);
-  art.cut = {};
-  for (const [k, [x, y, s]] of Object.entries(ICON_CROPS)) {
-    const c = canvas(96, 96), r = meta.plate[0] / STAGE.w;
-    c.getContext('2d').drawImage(art.img.dark, x * r, y * r, s * r, s * r, 0, 0, 96, 96);
-    art.icons[k] = c;
+  for (const [name, s] of Object.entries(meta.sprites)) want(name, (img) => { art.sprites[name] = { ...s, img }; });
+  for (const f of ['fire', 'magic', 'eave', 'snowbank']) want(f, (img) => { art.img[f] = img; });
+  ROOMS.forEach((r, i) => {
+    const a = art.rooms[r.id] = { ...own[i], img: {}, cut: {} };
+    for (const f of ['dark', 'lit', ...Object.keys(a.masks).map((m) => 'mask_' + m), ...a.patches.map((p) => p.file)]) want(`${r.id}/${f}`, (img) => { a.img[f] = img; });
+  });
+  let done = 0;
+  await Promise.all(jobs.map((j) => j().then(() => progress(++done / jobs.length))));
+  for (const r of ROOMS) {
+    const a = art.rooms[r.id];
+    a.scale = a.img.dark.width / r.w;
+    a.scene = canvas(a.img.dark.width, a.img.dark.height);
+    for (const [k, [x, y, s]] of Object.entries(r.crops)) {
+      const c = art.icons[k] = canvas(96, 96);
+      c.getContext('2d').drawImage(a.img.dark, x * a.scale, y * a.scale, s * a.scale, s * a.scale, 0, 0, 96, 96);
+    }
   }
+  const face = art.icons.face = canvas(96, 96), s = art.sprites.grump_walk, [sx, sy, w] = s.frames[0];
+  face.getContext('2d').drawImage(s.img, sx + w * 0.16, sy, w * 0.72, w * 0.72, 0, 2, 96, 96);
 }
 
 export function canvas(w, h) {
@@ -37,45 +49,42 @@ export function canvas(w, h) {
   return c;
 }
 
-// The room picture for the current state: dark plate, changed objects, then each lit quarter fading in.
+// A room's picture for the current state: dark plate, changed objects, then each lit part fading in.
 let tmp;
-export function composeScene(state) {
-  const { scene, img, meta } = art, g = scene.getContext('2d'), W = scene.width, H = scene.height, r = W / STAGE.w;
-  g.globalAlpha = 1;
+export function composeRoom(room, state) {
+  const a = art.rooms[room.id], { scene, img, patches, scale: r } = a, g = scene.getContext('2d'), W = scene.width, H = scene.height, light = state.light[room.id];
+  const patch = (to, lit) => patches.filter((p) => p.lit === lit && state.changed[p.id]).forEach((p) => to.drawImage(img[p.file], p.x * r, p.y * r, p.w * r, p.h * r));
   g.drawImage(img.dark, 0, 0);
-  const patch = (lit) => meta.patches.filter((p) => p.lit === lit && state.changed[p.id])
-    .forEach((p) => (lit ? tmp.getContext('2d') : g).drawImage(img[p.file], p.x * r, p.y * r, p.w * r, p.h * r));
-  patch(0);
-  if (state.light.some((v) => v > 0)) {
-    tmp ||= canvas(W, H);
-    const t = tmp.getContext('2d');
-    t.globalCompositeOperation = 'source-over';
-    t.drawImage(img.lit, 0, 0);
-    patch(1);
-    const n = state.light.length, fade = t.createLinearGradient(0, 0, W, 0), soft = 0.05;
-    for (let i = 0; i < n; i++) {
-      const c = `rgba(0,0,0,${state.light[i]})`;
-      fade.addColorStop(i ? i / n + soft : 0, c);
-      fade.addColorStop(i < n - 1 ? (i + 1) / n - soft : 1, c);
-    }
-    t.globalCompositeOperation = 'destination-in';
-    t.fillStyle = fade;
-    t.fillRect(0, 0, W, H);
-    g.drawImage(tmp, 0, 0);
+  patch(g, 0);
+  a.cut = {};
+  if (!light.some((v) => v > 0)) return;
+  tmp ||= canvas(ROOM.w * 1.2, ROOM.h * 1.2);
+  const t = tmp.getContext('2d'), n = light.length, fade = t.createLinearGradient(0, 0, W, 0), soft = 0.2 / n;
+  t.globalCompositeOperation = 'copy';
+  t.drawImage(img.lit, 0, 0);
+  t.globalCompositeOperation = 'source-over';
+  patch(t, 1);
+  for (let i = 0; i < n; i++) {
+    const c = `rgba(0,0,0,${light[i]})`;
+    fade.addColorStop(i ? i / n + soft : 0, c);
+    fade.addColorStop(i < n - 1 ? (i + 1) / n - soft : 1, c);
   }
-  art.cut = {};
+  t.globalCompositeOperation = 'destination-in';
+  t.fillStyle = fade;
+  t.fillRect(0, 0, W, H);
+  g.drawImage(tmp, 0, 0, W, H, 0, 0, W, H);
 }
 
-// Furniture cut out of the current room picture, drawn over an elf who hides behind it.
-export function cutout(name) {
-  if (!art.cut[name]) {
-    const c = canvas(art.scene.width, art.scene.height), g = c.getContext('2d');
-    g.drawImage(art.img['mask_' + name], 0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'source-in';
-    g.drawImage(art.scene, 0, 0);
-    art.cut[name] = c;
+// Furniture cut out of the current room picture, drawn over somebody who is behind it.
+export function drawCutout(g, room, name) {
+  const a = art.rooms[room.id], [x, y, w, h] = a.masks[name], r = a.scale;
+  if (!a.cut[name]) {
+    const c = a.cut[name] = canvas(Math.round(w * r), Math.round(h * r)), k = c.getContext('2d');
+    k.drawImage(a.img['mask_' + name], 0, 0, c.width, c.height);
+    k.globalCompositeOperation = 'source-in';
+    k.drawImage(a.scene, -x * r, -y * r);
   }
-  return art.cut[name];
+  g.drawImage(a.cut[name], x, y, w, h);
 }
 
 export function frameOf(name, time) {

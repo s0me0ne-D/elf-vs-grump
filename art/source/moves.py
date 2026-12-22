@@ -43,3 +43,23 @@ def grump_angry(t):
 def grump_happy(t):
     w=2*pi*t;k=sin(w);u=abs(k)
     return dict(face=10*k,root=(.05*k,0,.025*u),squash=(1+.015*(1-u),1+.015*(1-u),1-.03*(1-u)),body=(-3,8*k,0),head=(-5,7*k,6*k),foot1=(.02,0,.05*max(0,-k)),aim1=((.8,-.35,-.02+.12*k),(.10,-.6,.75)),**{'foot-1':(-.02,0,.05*max(0,k)),'aim-1':((-.9,-.25,.05-.30*k),(-.55,-.35,.65-.35*k))},mug=(0,-6*k,0))
+# ------------------------------------------------ kitchen and stairs
+def grump_stir(t):
+    """back to the room, stirring the cocoa on the range and humming"""
+    w=2*pi*t;k=sin(w);c=cos(w)
+    return dict(face=163,root=(.014*k,0,.006*sin(2*w)),body=(3,3*k,3*c),head=(5+2*sin(2*w),6*k,-7+5*c),aim1=((.75,-.55,-.35),(-.10,-.9,.12)),**{'aim-1':((-.62,-.70,.02+.05*c),(.16+.30*k,-.80,-.10+.22*c))},mug=(0,3*k,0))
+def grump_sip(t):
+    """faces the room: a look around, a sip of cocoa, a satisfied sigh"""
+    up=ease((t-.30)/.16)-ease((t-.70)/.16);look=sin(2*pi*min(1,t/.42))*(t<.42);sigh=sin(pi*max(0,min(1,(t-.80)/.2)));b=sin(2*pi*t)
+    mixv=lambda a,c:tuple(x+(y-x)*up for x,y in zip(a,c))
+    return dict(face=-6+20*look,root=(.012*b,0,.004*b),squash=(1+.02*sigh,1+.02*sigh,1+.018*sigh),body=(2-5*up-3*sigh,2*b,8*look),head=(3-11*up-4*sigh,3*look,26*look),aim1=(mixv((.62,-.30,-.70),(.52,-.95,-.30)),mixv((-.30,-.93,.10),(-.60,-.62,.50))),**{'arm-1':((3*b,0,0),(-3*b,0,0))},mug=(-20*up,-8*up,0),mugat=(-.07*up,-.17*up,.03*up))
+def climb(t,face,lift,stride,lean,sway,**k):
+    a,pa=step(t,stride,lift);b,pb=step(t+.5,stride,lift);w=2*pi*t
+    return dict(face=face+3*sin(w),root=(.018*sin(w),0,.016*cos(2*w)),body=(lean,sway*sin(w),3*sin(w)),head=(-lean*.6,-sway*.6*sin(w),0),foot1=a,pitch1=pa*.6,**{'foot-1':b,'pitch-1':pb*.6},**k)
+elf_up=lambda t:climb(t,172,.15,.07,9,4,arm1=((10*sin(2*pi*t),0,0),(0,0,0)),bells=(9*sin(2*pi*t),6,0))
+elf_down=lambda t:climb(t,12,.11,.07,-2,4,arm1=((10*sin(2*pi*t),0,0),(0,0,0)),bells=(9*sin(2*pi*t),6,0))
+grump_up=lambda t:climb(t,174,.13,.07,7,7,**{'arm-1':((-18*sin(2*pi*t),0,0),(-8,0,0))})
+grump_down=lambda t:climb(t,10,.10,.07,-2,7,**{'arm-1':((-18*sin(2*pi*t),0,0),(-8,0,0))},mug=(3*sin(2*pi*t),4,0))
+def grump_nap(t):
+    """asleep on the edge of the bed; placed by the real height of the quilt"""
+    p=grump_doze(t);p.update(at=(.86,1.36,.40),face=6,body=(-6,-4,0));return p

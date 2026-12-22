@@ -30,10 +30,10 @@ button:hover { background: #205043; }
 button:active { transform: translateY(2px); box-shadow: 0 0 0 #0008; }
 button:focus-visible { outline: 3px solid var(--mustard); outline-offset: 1px; }
 
-/* The panel never covers the room: it lies along the bottom, or splits above and below the picture in narrow windows. */
+/* The panel never covers the house: it lies along the bottom, or splits above and below the picture in narrow windows. */
 #game { display: grid; grid: "room room room room" minmax(0, 1fr) "left pack cozy right" 62px / 1fr auto auto 1fr; column-gap: 14px; align-items: center;
   padding: 0 10px; }
-#room { grid-area: room; align-self: stretch; }
+#room { grid-area: room; align-self: stretch; margin: 0 -10px; }
 #over { display: contents; }
 .left { grid-area: left; }
 .right { grid-area: right; justify-content: flex-end; }
@@ -42,18 +42,20 @@ button:focus-visible { outline: 3px solid var(--mustard); outline-offset: 1px; }
 #hearts svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 2px #0009); transition: transform .3s, opacity .3s; }
 #hearts svg.gone { opacity: .35; transform: scale(.8); }
 #score { padding: 9px 14px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 62px; text-align: center; }
-#cozy { grid-area: cozy; display: flex; align-items: center; gap: 9px; padding: 10px 16px; font-size: 14px; white-space: nowrap; }
-#cozy i { width: 13px; height: 18px; border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; background: #0b1a16; box-shadow: inset 0 0 0 1.5px #e9d8b055; transition: background .5s, box-shadow .5s; }
+#cozy { grid-area: cozy; display: flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 14px; white-space: nowrap; }
+#cozy i { flex: none; width: 11px; height: 16px; border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; background: #0b1a16; box-shadow: inset 0 0 0 1.5px #e9d8b055; transition: background .5s, box-shadow .5s; }
 #cozy i.on { box-shadow: 0 0 12px 3px var(--glow); background: var(--glow); }
-#cozy i:nth-of-type(1) { --glow: #ffb03b; }
-#cozy i:nth-of-type(2) { --glow: #ff5b40; }
-#cozy i:nth-of-type(3) { --glow: #45d0ba; }
-#cozy i:nth-of-type(4) { --glow: #ffd86b; }
+#cozy i { --glow: #ffb03b; }
+#cozy i:nth-of-type(4n+2) { --glow: #ff5b40; }
+#cozy i:nth-of-type(4n+3) { --glow: #45d0ba; }
+#cozy i:nth-of-type(4n) { --glow: #ffd86b; }
 
 #pack { grid-area: pack; display: flex; gap: 7px; }
 #pack b { width: 50px; height: 50px; display: grid; place-items: center; opacity: .55; }
 #pack b.has { opacity: 1; animation: pop .35s; }
-#pack img { width: 43px; height: 43px; }
+#pack img { width: 86%; }
+#pack.full { gap: 3px; }
+#pack.full b { width: 40px; height: 40px; outline-offset: -4px; }
 
 #label, #say, #toast { position: absolute; pointer-events: none; }
 #label { transform: translate(-50%, -100%); padding: 5px 11px; border-radius: 8px; background: #0b1a16e6; font-size: 15px; white-space: nowrap; }
@@ -80,12 +82,10 @@ button:focus-visible { outline: 3px solid var(--mustard); outline-offset: 1px; }
   #hearts svg { width: 24px; height: 24px; }
   button { font-size: 14px; padding: 12px; }
 }
-/* Upright windows: hearts and buttons above the room, the pack and the messages under it. */
-@media (max-aspect-ratio: 3/2) {
-  #game { grid: ". ." 1fr "left right" 58px "room room" min(56.25vw, 100dvh - 196px) "pack cozy" 68px "note note" 66px ". ." 1.3fr / minmax(0, 1fr) auto; }
+/* Narrow windows: hearts and buttons above the room, the pack and the bulbs under it. */
+@media (max-width: 860px), (max-aspect-ratio: 11/10) {
+  #game { grid: "left right" 58px "room room" minmax(0, 1fr) "pack cozy" 62px / minmax(0, 1fr) auto; }
   #pack { justify-self: start; }
   #cozy { justify-self: end; }
-  #toast { grid-area: note; position: static; place-self: start center; transform: none; }
-  #toast.on { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
