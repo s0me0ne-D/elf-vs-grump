@@ -47,11 +47,11 @@ def tag(o,part):
 # eyelid cuts (upper, lower), upper tilt, brow lift, moustache lift
 GMOOD={'grumpy':(9,33,-17,0.,0.),'shock':(52,48,2,.050,.10),'happy':(24,12,10,.030,.34),'sleep':(-34,18,-4,-.004,-.03),'angry':(2,26,-26,-.018,-.04)}
 def grump(step=.012,dens=1.,mood='grumpy',look=(-.72,-.9,-.10)):
-    UC,LC,TI,BL,TL_=GMOOD[mood];o=[];skin=skinmat('gskin','#5a4668','#7d3f5a',[((s*.15,-.36,1.40),.09) for s in(-1,1)],1.6,150,None,.55,.12)
-    nose=skinmat('gnose','#8f3f55','#b8433f',[((.05,-.56,1.33),.10),((-.06,-.54,1.30),.07)],1.6,120,None,.36,.2)
-    palm=skinmat('gpalm','#4f3a58','#7a4358',[],1.6,130,None,.5,.1)
+    UC,LC,TI,BL,TL_=GMOOD[mood];o=[];skin=skinmat('gskin','#4c5a2c','#7b6a38',[((s*.15,-.36,1.40),.09) for s in(-1,1)],1.6,150,None,.55,.12)
+    nose=skinmat('gnose','#8c4038','#b8483a',[((.05,-.56,1.33),.10),((-.06,-.54,1.30),.07)],1.6,120,None,.36,.2)
+    palm=skinmat('gpalm','#3f4a2a','#6a5c38',[],1.6,130,None,.5,.1)
     furm=attrhair('gfur',.40,.36,1.,.28);tashm=attrhair('gtash',.32,.45,1.,.25)
-    plum,dark,pale=L3('#6a4891'),L3('#38224f'),L3('#a184bd');SIL,GR=L3('#d6cabb'),L3('#8b7d78')
+    moss,dark,pale=L3('#5e8a2c'),L3('#25451b'),L3('#aebb62');SIL,GR=L3('#d6cabb'),L3('#8b7d78')
     def body(p):
         d=ell(p,(0,0,.72),(.56,.47,.56));d=su(d,ell(p,(0,-.02,1.36),(.40,.35,.38)),.22);d=su(d,ell(p,(0,-.22,1.24),(.30,.2,.19)),.1)
         for s in(-1,1): d=su(d,cap(p,(s*.24,0,.36),(s*.26,-.02,.12),.17),.08);d=su(d,ell(p,(s*.36,0,1.48),(.09,.06,.1)),.06)
@@ -93,7 +93,7 @@ def grump(step=.012,dens=1.,mood='grumpy',look=(-.72,-.9,-.10)):
         hd=sculpt('ghand',hand,tuple(h-.36),tuple(h+.3),.0062,palm);o.append(hd)
         for P,R in F:
             e=V(*P[-1]);dr=unit(e-V(*P[-2]));q=tube([e+dr*R[-1]*.2+V(0,-R[-1]*.35,.2*R[-1]),e+dr*R[-1]*1.1+V(0,-R[-1]*.35,.1*R[-1]),e+dr*R[-1]*1.9+V(0,-R[-1]*.05,-.1*R[-1])],[R[-1]*.62,R[-1]*.5,.002],nail,'claw',20);o.append(q)
-        o.append(fur2('hfur',hd,int(26000*dens),.055,.0011,furm,lambda p,n:plum*(.75+.5*rng.random((len(p),1))),lambda p,n:(np.linalg.norm(p-h,axis=1)<.150)&(n[:,1]<.55)&(rng.random(len(p))<.9),down=.5,clump=.75,per=30));tag(o,f'arm{s}')
+        o.append(fur2('hfur',hd,int(26000*dens),.055,.0011,furm,lambda p,n:moss*(.75+.5*rng.random((len(p),1))),lambda p,n:(np.linalg.norm(p-h,axis=1)<.150)&(n[:,1]<.55)&(rng.random(len(p))<.9),down=.5,clump=.75,per=30));tag(o,f'arm{s}')
     # ---- the vest: actual knitting over a dark lining
     lining=M('lining','#7a5316',.95).m
     def cutmask(P,g=0.):
@@ -142,11 +142,11 @@ def grump(step=.012,dens=1.,mood='grumpy',look=(-.72,-.9,-.10)):
     br=oldbrass('chain','#c9963a')
     for k in range(21): t=k/20;q=on(.02+.23*t,.66-.085*math.sin(t*math.pi)+.02*t,.082);c=tube([(.0105*math.cos(a),0,.0070*math.sin(a)) for a in np.linspace(0,6.283,10,endpoint=False)],.0028,br,closed=True);c.location=q;c.rotation_euler=(math.radians(75*(k%2)),math.radians(35-70*t),0);o.append(c)
     tag(o,'body')
-    # ---- horns: ridged, chipped, grown by hand
-    horn=M('horn','#b79f78',.42,Coat_Weight=.15,Subsurface_Weight=.1,Subsurface_Scale=.02);hc=horn.co();horn.l(horn.ramp(horn.noise(hc,14,9,.7,1.),[(.3,'#4a3725'),(.48,'#a58a60'),(.7,'#d8c6a0')]),horn.b.inputs['Base Color']);horn.bump(horn.noise(hc,70,8,.7),.5,.005)
-    for s in(-1,1):
-        C=tubesurf([(s*.20,0,1.58),(s*.33,.03,1.745),(s*.475,.02,1.745),(s*.545,-.04,1.62),(s*.485,-.10,1.53)],[.092,.082,.060,.034,.006]);nu,nv=64,190;u,v=np.meshgrid(np.linspace(0,1,nu,endpoint=False),np.linspace(0,1,nv));P=C(u,v);ctr=P.mean(1,keepdims=True);ri=1+.085*np.abs(np.sin(v*46+.9*np.sin(u*6.28)))**.6*(1-v**2)-.05+.03*np.sin(u*6.28*5+v*9)*(1-v)
-        P=ctr+(P-ctr)*ri[...,None];P=P.reshape(-1,3);P+=nz(P,22)*.0016;idx=np.arange(nu*nv).reshape(nv,nu);fs=np.stack([idx[:-1],np.roll(idx,-1,1)[:-1],np.roll(idx,-1,1)[1:],idx[1:]],-1).reshape(-1,4);o.append(mesh('horn',P,fs,horn.m))
+    # ---- a cowlick on the crown that no comb has ever beaten
+    G=34;gp=np.stack([rng.normal(0,.060,G),rng.normal(.02,.075,G),np.full(G,1.70)],1);gp[:,2]-=[float(body(p)) for p in gp];gd=unit(np.stack([gp[:,0]*2.2-.12,gp[:,1]*1.2-.10,np.ones(G)],1)+rng.normal(0,.13,(G,3)));gl=rng.uniform(.17,.31,G);bn=np.stack([np.full(G,.42)+gp[:,0]*2,np.full(G,-.30),np.full(G,-.30)],1)+rng.normal(0,.16,(G,3))
+    N=int(17000*dens);i=rng.integers(0,G,N);t=np.linspace(0,1,9)[None,:,None];l=(gl[i]*rng.uniform(.65,1.05,N))[:,None,None];cl=np.where(rng.random(N)<.10,.2,.88)[:,None,None]
+    P=gp[i][:,None]+rng.normal(0,.021,(N,3))[:,None]*(1-cl*t**.8)+gd[i][:,None]*t*l+bn[i][:,None]*t**2*l+np.cumsum(rng.normal(0,.006,(N,9,3)),1)*t*.12
+    tone=rng.uniform(.15,.75,G)[i][:,None];o.append(curvesP('tuft',P,.0014*(1-.85*np.linspace(0,1,9)[None]**1.7)*rng.uniform(.7,1.2,(N,1)),furm,(moss*(1-tone)+dark*tone)*rng.uniform(.75,1.3,(N,1))))
     look=unit(V(*look))
     for s in(-1,1): eyeball(EC[s],ER,look,'#c9811d',o,.935)
     o.append(sculpt('gnose',lambda p:ss(ss(su(su(su(ell(p,(0,-.49,1.345),(.108,.10,.088)),ell(p,(.078,-.44,1.318),(.054,.056,.046)),.03),ell(p,(-.078,-.44,1.318),(.054,.056,.046)),.03),cap(p,(0,-.42,1.41),(0,-.36,1.45),.035),.04),ell(p,(.045,-.525,1.272),(.024,.03,.018)),.012),ell(p,(-.045,-.525,1.272),(.024,.03,.018)),.012)+nz(p.reshape(-1,3),21).sum(1).reshape(p.shape[:-1])*.0022,(-.2,-.65,1.2),(.2,-.25,1.58),.0055,nose))
@@ -164,7 +164,7 @@ def grump(step=.012,dens=1.,mood='grumpy',look=(-.72,-.9,-.10)):
         return k&((((x/.12)**2+((z-1.34)/.09)**2)>1)|(y>-.1))&(z>.09)
     fl=lambda p:np.where((p[:,1]<-.15)&(p[:,2]>1.15),.055,.105)+.05*np.clip(p[:,2]-1.60,0,.2)*3
     def fcol(p,n):
-        w=np.clip(.5+.5*nz(p,3.1).sum(1)*.55,0,1)[:,None];top=np.clip((p[:,2]-1.45)*3,0,1)[:,None];ch=np.clip((-p[:,1]-.18)*4,0,1)[:,None]*np.clip(1-np.abs(p[:,2]-1.2)*4,0,1)[:,None];c=plum*(1-.55*w)+dark*.55*w;c=c*(1-.35*top)+dark*.35*top;c=c*(1-.6*ch)+pale*.6*ch;return c*rng.uniform(.7,1.3,(len(p),1))
+        w=np.clip(.5+.5*nz(p,3.1).sum(1)*.55,0,1)[:,None];top=np.clip((p[:,2]-1.45)*3,0,1)[:,None];ch=np.clip((-p[:,1]-.18)*4,0,1)[:,None]*np.clip(1-np.abs(p[:,2]-1.2)*4,0,1)[:,None];c=moss*(1-.55*w)+dark*.55*w;c=c*(1-.35*top)+dark*.35*top;c=c*(1-.6*ch)+pale*.6*ch;return c*rng.uniform(.7,1.3,(len(p),1))
     o.append(fur2('gfur',b,int(330000*dens),fl,.00125,furm,fcol,mask));tag(o,'body')
     def fmask(p,n):
         x,y,z=p.T;k=(x/.115)**2+((z-1.35)/.095)**2>1

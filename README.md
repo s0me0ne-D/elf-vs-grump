@@ -67,6 +67,7 @@ sh art/build.sh                      # about three hours on four CPU cores
 | `rig.py`, `moves.py` | bones for both characters and every movement |
 | `room.py`, `decor.py` | the living room, its lighting, furniture and small props |
 | `kit.py`, `hall.py`, `kitchen.py`, `landing.py`, `bedroom.py` | building blocks shared by the other rooms, and those rooms |
+| `portrait.py` | the two paintings of the grump that hang in the living room |
 | `exterior.py` | the snowy roof edge and the snow below the house |
 | `sprite.py`, `plates.py`, `items.py`, `items_kitchen.py`, `items_bedroom.py`, `firesheet.py` | render characters, room pictures, item icons and the fire |
 | `pack.py` | turns the renders into the files in `assets/` |

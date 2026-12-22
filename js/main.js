@@ -185,6 +185,7 @@ $('mute').addEventListener('click', () => { setSound(!sound.on); $('mute').textC
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) togglePause(); });
 
 // ---------------------------------------------------------------- drawing
+const TALL = 455; // from the grump's feet to just above his hair
 const GLOWS = ['255,176,59', '255,91,64', '69,208,186', '255,216,107', '233,80,120'];
 const flakes = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), v: 0.05 + Math.random() * 0.09, s: 0.7 + Math.random() * 1.6, p: Math.random() * 6 }));
 
@@ -200,7 +201,7 @@ function render(dt) {
   g.fillRect(0, 0, W, stage.height);
   g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
   outside(now, x0, y0, W / k, stage.height / k);
-  if (s) { deepen(s.grump, dt); s.grump.top = [s.grump.x, s.ground(s.grump) - 440]; }
+  if (s) { deepen(s.grump, dt); s.grump.top = [s.grump.x, s.ground(s.grump) - TALL]; }
   for (const r of ROOMS) if (seen(r)) drawRoom(r, s, now);
   if (!s) return;
   spots(now, s);
@@ -248,7 +249,7 @@ function climber(r, who) {
   if (!p.behind) shadow(r.w / 2, p.y, (who === game.grump ? 158 : 74) * p.scale);
   drawSprite(g, who.anim, who.t, r.w / 2, p.y, { scale: p.scale, alpha: p.alpha, speed: who.run ? 1.4 : 1 });
   g.restore();
-  who.top = [r.x + r.w / 2, r.y + p.y - 440 * p.scale];
+  who.top = [r.x + r.w / 2, r.y + p.y - TALL * p.scale];
 }
 
 function drawHidden(r, e) {
@@ -279,7 +280,7 @@ function drawGrump(r, m) {
   } else {
     shadow(m.x - r.x, y, 158 * scale);
     drawSprite(g, m.anim, m.t, m.x - r.x, y, { flip: m.dir < 0, scale });
-    m.top = [m.x, r.y + y - 440];
+    m.top = [m.x, r.y + y - TALL];
   }
 }
 
