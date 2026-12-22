@@ -206,7 +206,7 @@ export class Game {
     if (g.state === 'doze') {
       show('grump_doze');
       g.snore = (g.snore || 0) - dt;
-      if (g.snore <= 0) { g.snore = 2.4; sfx.snore(); this.fx.push({ type: 'z', x: 1322, y: 505, vx: 14, vy: -34, life: 2.2, max: 2.2 }); }
+      if (g.snore <= 0) { g.snore = 2.4; sfx.snore(); this.fx.push({ type: 'z', x: 1408, y: 400, vx: 12, vy: -34, life: 2.2, max: 2.2 }); }
     } else if (g.state === 'warm') show('grump_warm');
     else if (g.state === 'away') { g.x = STAGE.w + 290; } else if (g.queue) {
       show(g.queue[0].anim);

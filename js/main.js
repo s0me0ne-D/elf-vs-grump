@@ -205,7 +205,7 @@ function drawGrump(s, m, dt) {
   m.deep = (m.deep || 0) + ((m.state === 'warm' ? 1 : 0) - (m.deep || 0)) * Math.min(1, dt * 5);
   const y = STAGE.floor - 34 * m.deep, scale = 1 - 0.05 * m.deep;
   let top = y - 440, x = m.x;
-  if (m.anim === 'grump_doze') { drawSprite(g, m.anim, m.t, 0, 14); top = 408; x = 1330; } else if (x < STAGE.w + 280) {
+  if (m.anim === 'grump_doze') { drawSprite(g, m.anim, m.t, 0, 14); top = 352; x = 1330; } else if (x < STAGE.w + 280) {
     shadow(x, y, 158 * scale);
     drawSprite(g, m.anim, m.t, x, y, { flip: m.dir < 0, scale });
   }

@@ -5,11 +5,11 @@ export const STAGE = { w: 1600, h: 900, floor: 841 };
 // Places to search. `at` is where the elf stands, `x, y, r` the clickable circle.
 export const SPOTS = [
   { id: 'crate', name: 'the crate of baubles', at: 345, x: 332, y: 812, r: 62 },
-  { id: 'gifts', name: 'the presents', at: 175, x: 190, y: 770, r: 80 },
+  { id: 'gifts', name: 'the presents', at: 185, x: 200, y: 762, r: 82 },
   { id: 'stockings', name: 'the stockings', at: 742, x: 742, y: 545, r: 62 },
-  { id: 'basket', name: 'the log basket', at: 1165, x: 1165, y: 655, r: 55 },
-  { id: 'shelf', name: 'the bookshelf', at: 1330, x: 1318, y: 345, r: 85 },
-  { id: 'table', name: 'the side table', at: 1478, x: 1490, y: 655, r: 62 },
+  { id: 'basket', name: 'the log basket', at: 1088, x: 1092, y: 712, r: 58 },
+  { id: 'shelf', name: 'the bookshelf', at: 1300, x: 1300, y: 345, r: 82 },
+  { id: 'table', name: 'the side table', at: 1470, x: 1484, y: 650, r: 60 },
 ];
 
 export const ITEMS = {
@@ -28,7 +28,7 @@ export const EXTRAS = [
 // Kind pranks. `item` is needed to set one up; the grump triggers it at his matching stop.
 export const PRANKS = [
   {
-    id: 'chair', item: 'bells', at: 1262, x: 1325, y: 640, r: 105, name: 'the armchair',
+    id: 'chair', item: 'bells', at: 1290, x: 1310, y: 655, r: 92, name: 'the armchair',
     need: 'His favourite chair. Something noisy under the cushion?',
     set: 'Bells tucked under the cushion.',
     shout: 'WHAT the jingle?!', melt: 'Hmph. Catchy, though.',
@@ -56,7 +56,7 @@ export const PRANKS = [
 // Places to hide. The elf slips behind the furniture.
 export const HIDES = [
   { id: 'tree', name: 'the tree', at: 330, x: 285, y: 520, r: 135, hx: 372, hy: 742 },
-  { id: 'chair', name: 'the armchair', at: 1236, x: 1236, y: 560, r: 46, hx: 1262, hy: 752 },
+  { id: 'chair', name: 'the armchair', at: 1236, x: 1345, y: 512, r: 62, hx: 1262, hy: 752 },
 ];
 
 // The grump's round through the room, over and over.
@@ -70,7 +70,7 @@ export const ROUND = [
 
 // Round pictures above the grump's head, cut from the room itself: x, y, size.
 export const ICON_CROPS = {
-  chair: [1235, 480, 210], fire: [700, 560, 195], sign: [945, 265, 122], portrait: [1080, 250, 136],
+  chair: [1200, 466, 250], fire: [700, 560, 195], sign: [945, 265, 122], portrait: [1080, 250, 136],
 };
 
 export const HINTS = [
