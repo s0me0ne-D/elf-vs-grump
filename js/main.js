@@ -111,12 +111,12 @@ const ui = {
     $('hearts').innerHTML = [0, 1, 2].map((i) => `<svg viewBox="0 0 24 24" class="${i < s.hearts ? '' : 'gone'}"><path fill="${i < s.hearts ? '#d8402f' : '#4a3a34'}" stroke="#f3e6c6" stroke-width="1.4" stroke-dasharray="2.4 1.6" d="M12 20.5C5.5 15.6 2.8 12.300 2.800 8.700 2.800 5.900 4.900 4 7.300 4 9.200 4 11 5 12 7c1-2 2.800-3 4.700-3 2.400 0 4.500 1.900 4.500 4.700 0 3.600-2.700 6.900-9.200 11.800z"/></svg>`).join('');
     $('hearts').setAttribute('aria-label', `${s.hearts} of 3 hearts`);
     $('score').textContent = s.score;
-    [...$('cozy').querySelectorAll('i')].forEach((b, i) => b.classList.toggle('on', i < s.litCount));
+    [...$('bulbs').children].forEach((b, i) => b.classList.toggle('on', i < s.litCount));
     $('cozy').setAttribute('aria-label', `${s.litCount} of ${PRANKS.length} pranks done`);
     const now = s.items.join();
     if ($('pack').dataset.has !== now) {
       $('pack').dataset.has = now;
-      $('pack').className = s.items.length > 5 ? 'full' : '';
+      $('pack').className = s.items.length > 7 ? 'many' : s.items.length > 5 ? 'full' : '';
       $('pack').innerHTML = Array.from({ length: Math.max(4, s.items.length) }, (_, i) => { const k = s.items[i]; return k ? `<b class="has"><img src="assets/item_${k}.webp" alt="${ITEMS[k].name}" title="${ITEMS[k].name}"></b>` : '<b></b>'; }).join('');
     }
   },
@@ -528,7 +528,7 @@ function loop(t) {
 // ---------------------------------------------------------------- start
 addEventListener('resize', resize);
 if (read('mute')) { setSound(false); $('mute').textContent = 'Sound off'; }
-$('cozy').querySelector('span').insertAdjacentHTML('afterend', PRANKS.map(() => '<i></i>').join(''));
+$('bulbs').innerHTML = PRANKS.map(() => '<i></i>').join('');
 loadArt((p) => { if (!failed) $('play').textContent = `Loading ${Math.round(p * 100)}%`; }).then(() => {
   const blank = { light: Object.fromEntries(ROOMS.map((r) => [r.id, [0]])), changed: {} };
   ROOMS.forEach((r) => composeRoom(r, blank));

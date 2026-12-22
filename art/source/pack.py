@@ -18,11 +18,12 @@ meta={'sprites':{}};total=0
 def save(im,name,q,**k):
     global total
     p=f'{dst}/{name}.webp';os.makedirs(os.path.dirname(p),exist_ok=True);im.save(p,quality=q,method=6,**k);total+=os.path.getsize(p);print(f'{name:24s}{str(im.size):16s}{os.path.getsize(p)//1024} KB')
-FPS=dict(elf_walk=24,elf_idle=7,elf_search=9,elf_joy=11,elf_shock=11,grump_walk=12,grump_warm=5,grump_angry=11,grump_shock=9,grump_happy=8,grump_doze=4.5,grump_stir=7,grump_sip=4,elf_up=14,elf_down=14,grump_up=9,grump_down=9)
+FPS=dict(elf_walk=24,elf_idle=7,elf_search=9,elf_joy=11,elf_shock=11,grump_walk=12,grump_warm=5,grump_angry=11,grump_shock=9,grump_happy=8,grump_doze=4.5,grump_stir=7,grump_sip=4,elf_up=14,elf_down=14,grump_up=9,grump_down=9,grump_nap=4.5)
+FIXED=dict(grump_doze=(1056,225),grump_nap=(720,45))   # asleep he is drawn in place; everybody else is measured from the feet
 for name,fps in FPS.items():
     F=sorted(glob.glob(f'{work}/sprites/{name}_??.png'))
     if not F: print('missing',name);continue
-    ox,oy=(1056,225) if name=='grump_doze' else (480,180);ax,ay=(0,0) if name=='grump_doze' else ANCH;C=[]
+    ox,oy=FIXED.get(name,(480,180));ax,ay=(0,0) if name in FIXED else ANCH;C=[]
     for f in F:
         im=Image.open(f).convert('RGBA');al=im.getchannel('A');rgb=np.asarray(im,np.float32);im2=grade(Image.fromarray(rgb[...,:3].astype(np.uint8)),False);im2.putalpha(al);b=al.point(lambda v:255 if v>6 else 0).getbbox();b=(max(0,b[0]-1),max(0,b[1]-1),min(im.width,b[2]+1),min(im.height,b[3]+1));C.append((im2.crop(b),b))
     cols=min(len(C),max(1,3600//max(c.width for c,_ in C)));cw,ch=max(c.width for c,_ in C)+2,max(c.height for c,_ in C)+2;rows=-(-len(C)//cols);sheet=Image.new('RGBA',(cols*cw,rows*ch));fr=[]

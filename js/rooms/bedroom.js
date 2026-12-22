@@ -21,7 +21,7 @@ export default {
     teddy: { name: 'Teddy bear', found: 'A teddy bear! Nobody should sleep alone.' },
     brush: { name: 'Snow brush', found: 'A brush full of frost! It paints on glass.' },
     strings: { name: 'New strings', found: 'New strings! Somebody used to play.' },
-    bell: { name: 'Party bell', found: 'A bell in a party hat! It beats any alarm.' },
+    bell: { name: 'Party bell', found: 'A party bell with a bow! It beats any alarm.' },
     shoes: { name: 'Elf shoes', found: 'Elf shoes in his size! With bells on.' },
   },
 
