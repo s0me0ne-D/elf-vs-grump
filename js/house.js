@@ -38,8 +38,8 @@ export const EXTRAS = [
 ];
 
 export const HINTS = [
-  'Your prank things are hidden all over the house. Click the places with stars!',
-  'Found something? Click the thing it belongs to. The Hint button shows you which one.',
+  'Things for your pranks are hidden all over the house. Click whatever looks worth a search.',
+  'Found something? Work out where it belongs, and click there. Stuck? Try the Hint button.',
   'The grump is in the kitchen now. If he walks in on you, hide behind the tree or the furniture.',
   'The whole house is open. When he comes to one room, slip into another.',
   'Click twice to run, but running is noisy. The mouse wheel shows more of the house, or less.',
