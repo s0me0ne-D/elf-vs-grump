@@ -10,7 +10,7 @@ An original Christmas prank game for the browser: a kind elf sneaks around a gru
 
 Search the room for four things, set up four kind pranks, and stay out of sight while the grump walks his round. Every prank he finds lights a quarter of the room.
 
-| | Mouse or touch | Keyboard |
+| | Mouse | Keyboard |
 | --- | --- | --- |
 | Walk | click the floor | arrow keys or A, D |
 | Run (noisy) | click twice | hold Shift |

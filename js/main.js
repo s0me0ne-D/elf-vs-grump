@@ -8,22 +8,24 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage'), g = stage.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const keys = new Set();
-let game = null, running = false, view = { s: 1, x: 0, y: 0, cam: 0, w: STAGE.w }, hover = null, hintUntil = 0, last = 0;
+let game = null, running = false, view = { s: 1, x: 0, y: 0 }, hover = null, hintUntil = 0, last = 0;
 
-// ---------------------------------------------------------------- layout and camera
+// ---------------------------------------------------------------- layout
+// The whole room is always in view: it fits the space that the style sheet leaves beside the panel.
 function resize() {
-  const W = innerWidth, H = innerHeight, narrow = 900;
-  const s = W / H >= STAGE.w / STAGE.h ? H / STAGE.h : Math.max(W / STAGE.w, Math.min(H / STAGE.h, W / narrow));
-  const cw = Math.min(W, STAGE.w * s), ch = STAGE.h * s, dpr = Math.min(devicePixelRatio || 1, 2, 1920 / cw);
-  view = { ...view, s, w: cw / s, x: (W - cw) / 2, y: Math.max(0, (H - ch) / 2) * (H > ch * 1.4 ? 0.7 : 1), dpr };
+  const box = $('room').getBoundingClientRect(), s = Math.min(box.width / STAGE.w, box.height / STAGE.h);
+  const cw = STAGE.w * s, ch = STAGE.h * s, dpr = Math.min(devicePixelRatio || 1, 2, 1920 / cw);
+  view = { s, x: box.left + (box.width - cw) / 2, y: box.top + (box.height - ch) / 2 };
   Object.assign(stage.style, { width: cw + 'px', height: ch + 'px', left: view.x + 'px', top: view.y + 'px' });
+  $('game').style.setProperty('--top', view.y + 'px');
   stage.width = Math.round(cw * dpr);
   stage.height = Math.round(ch * dpr);
-  view.cam = Math.max(0, Math.min(STAGE.w - view.w, view.cam));
   if (art.scene) render(0);
 }
-const toStage = (e) => ({ x: (e.clientX - view.x) / view.s + view.cam, y: (e.clientY - view.y) / view.s });
-const toPage = (x, y) => [(x - view.cam) * view.s + view.x, y * view.s + view.y];
+const toStage = (e) => ({ x: (e.clientX - view.x) / view.s, y: (e.clientY - view.y) / view.s });
+const toPage = (x, y) => [x * view.s + view.x, y * view.s + view.y];
+// Marks drawn in the picture grow in small windows, so they stay readable.
+const mark = () => Math.max(1, Math.min(2, 0.5 / view.s));
 
 // ---------------------------------------------------------------- input
 function pick(p) {
@@ -42,7 +44,7 @@ stage.addEventListener('pointerdown', (e) => {
   if (!t) game.fx.push({ type: 'ring', x: Math.max(70, Math.min(1530, p.x)), y: STAGE.floor, vx: 0, vy: 0, life: 0.5, max: 0.5 });
 });
 stage.addEventListener('pointermove', (e) => {
-  if (!running || e.pointerType === 'touch') return;
+  if (!running) return;
   hover = pick(toStage(e));
   stage.classList.toggle('can', !!hover);
 });
@@ -111,7 +113,7 @@ function show(title, text, button, stars = 0, withStars = false) {
   $('stars').hidden = !withStars;
   $('stars').innerHTML = [0, 1, 2].map((i) => `<svg viewBox="0 0 24 24" class="${i < stars ? 'on' : ''}" style="animation-delay:${i * 0.25}s"><path fill="${i < stars ? '#f0b03c' : '#24443a'}" stroke="#f3e6c6" stroke-width="1" d="M12 2.200l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.400l-6.100 3.400 1.400-6.800L2.200 9.300l6.900-.8z"/></svg>`).join('');
   $('stars').setAttribute('aria-label', `${stars} of 3 stars`);
-  $('over').hidden = $('pack').hidden = true;
+  $('over').hidden = true;
   $('say').hidden = $('label').hidden = true;
   $('play').focus({ preventScroll: true });
 }
@@ -127,7 +129,7 @@ function begin() {
     hintUntil = performance.now() + 4500;
   } else pauseAudio(false);
   $('screen').hidden = true;
-  $('over').hidden = $('pack').hidden = false;
+  $('over').hidden = false;
   $('pack').dataset.has = 'x';
   ui.sync(game);
   running = true;
@@ -158,13 +160,9 @@ const GLOWS = ['255,176,59', '255,91,64', '69,208,186', '255,216,107', '233,80,1
 const flakes = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), v: 0.05 + Math.random() * 0.09, s: 0.7 + Math.random() * 1.6, p: Math.random() * 6 }));
 
 function render(dt) {
-  const s = game, now = performance.now() / 1000, k = stage.width / view.w;
+  const s = game, now = performance.now() / 1000, k = stage.width / STAGE.w;
   if (s?.dirty) { composeScene(s); s.dirty = false; }
-  if (s && view.w < STAGE.w) {
-    const want = Math.max(0, Math.min(STAGE.w - view.w, s.elf.x - view.w / 2 + s.elf.dir * 60));
-    view.cam += (want - view.cam) * Math.min(1, dt * 3.5);
-  }
-  g.setTransform(k, 0, 0, k, -view.cam * k, 0);
+  g.setTransform(k, 0, 0, k, 0, 0);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
   g.drawImage(art.scene, 0, 0, STAGE.w, STAGE.h);
@@ -187,7 +185,7 @@ function render(dt) {
     const fast = e.anim === 'elf_walk' && e.run ? 1.6 : 1;
     drawSprite(g, e.anim, e.t, e.x, STAGE.floor - up, { flip: e.dir < 0, speed: fast, alpha: e.safe > 0 && e.stun <= 0 && Math.sin(now * 16) > 0 ? 0.6 : 1 });
   }
-  if (e.busy) ring(e.x, 432, 21, 1 - e.busy.left / e.busy.total, '#dd9c2f');
+  if (e.busy) ring(e.x, 432, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f');
   effects(s);
   overlays(s, m);
 }
@@ -212,27 +210,27 @@ function drawGrump(s, m, dt) {
   m.top = [x, top];
   if (s.over || m.state === 'react') return;
   // where he is off to next, in a paper circle; it peeks in from the edge while he is away
-  const next = m.state === 'walk' ? ROUND[m.stop] : ROUND[(m.stop + 1) % ROUND.length], bx = Math.min(x + (m.state === 'away' ? -400 : 0), view.cam + view.w - 60), by = m.state === 'away' ? 455 : Math.max(96, top - 40);
+  const next = m.state === 'walk' ? ROUND[m.stop] : ROUND[(m.stop + 1) % ROUND.length], u = mark(), bx = Math.min(x + (m.state === 'away' ? -400 : 0), STAGE.w - 22 - 38 * u), by = m.state === 'away' ? 455 : Math.max(96, top - 40 * u);
   const pic = next.icon === 'mug' ? art.img.mug : art.icons[next.icon];
   g.globalAlpha = 0.96;
   g.fillStyle = '#f3e6c6';
   g.beginPath();
-  g.arc(bx, by, 37, 0, 7);
+  g.arc(bx, by, 37 * u, 0, 7);
   g.fill();
   g.save();
   g.beginPath();
-  g.arc(bx, by, 31, 0, 7);
+  g.arc(bx, by, 31 * u, 0, 7);
   g.clip();
-  if (pic) g.drawImage(pic, bx - 31, by - 31, 62, 62);
+  if (pic) g.drawImage(pic, bx - 31 * u, by - 31 * u, 62 * u, 62 * u);
   g.restore();
   const wait = m.state === 'walk' ? 0 : Math.max(0, m.left) / ROUND[m.stop].time;
-  if (wait) { g.strokeStyle = '#a8322a'; g.lineWidth = 5; g.beginPath(); g.arc(bx, by, 35, -1.571, -1.571 + 6.283 * Math.min(1, wait)); g.stroke(); }
+  if (wait) { g.strokeStyle = '#a8322a'; g.lineWidth = 5 * u; g.beginPath(); g.arc(bx, by, 35 * u, -1.571, -1.571 + 6.283 * Math.min(1, wait)); g.stroke(); }
   if (m.seen > 0.02) {
     g.fillStyle = m.seen > 0.6 ? '#a8322a' : '#dd9c2f';
     g.beginPath();
-    g.arc(bx + 33, by - 27, 13 + 13 * m.seen, 0, 7);
+    g.arc(bx + 33 * u, by - 27 * u, (13 + 13 * m.seen) * u, 0, 7);
     g.fill();
-    write2(m.seen > 0.6 ? '!' : '?', bx + 33, by - 26, 20 + 14 * m.seen, '#f3e6c6');
+    write2(m.seen > 0.6 ? '!' : '?', bx + 33 * u, by - 26 * u, (20 + 14 * m.seen) * u, '#f3e6c6');
   }
   g.globalAlpha = 1;
 }
@@ -324,7 +322,7 @@ function effects(s) {
     if (p.type === 'puff') glow(g, p.x, p.y, 30 - 16 * a, '205,180,150', a * 0.35);
     if (p.type === 'z') { g.globalAlpha = Math.min(1, a * 1.6); write2('z', p.x + Math.sin(p.life * 4) * 8, p.y, 48 - 22 * a, '#cfe0ff'); }
     if (p.type === 'note') { g.globalAlpha = Math.min(1, a * 2); write2(p.n % 2 ? '\u266a' : '\u266b', p.x, p.y, 40, ['#ffb03b', '#ff7a5c', '#5fdcc7'][p.n % 3]); }
-    if (p.type === 'text') { g.globalAlpha = Math.min(1, a * 2.5); write2(p.text, p.x, p.y, 44, '#ffd27a'); }
+    if (p.type === 'text') { g.globalAlpha = Math.min(1, a * 2.5); write2(p.text, p.x, p.y, 44 * Math.min(1.5, mark()), '#ffd27a'); }
     if (p.type === 'ring') { g.globalAlpha = a * 0.8; g.strokeStyle = '#f3e6c6'; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y, 34 * (1.2 - a), 9 * (1.2 - a), 0, 0, 7); g.stroke(); }
     g.globalAlpha = 1;
   }
@@ -336,9 +334,10 @@ function overlays(s, m) {
   say.hidden = !on;
   if (on) {
     if (say.textContent !== m.say.text) say.textContent = m.say.text;
+    say.style.fontSize = Math.max(14, Math.min(21, 28 * view.s)) + 'px';
     const half = say.offsetWidth / 2 + 8, [x, y] = toPage(m.top[0], m.top[1] + 24);
     say.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
-    say.style.top = Math.max(say.offsetHeight + 62, y) + 'px';
+    say.style.top = Math.max(say.offsetHeight + 4, y) + 'px';
   }
   const lab = $('label');
   lab.hidden = !(running && hover);
@@ -346,7 +345,7 @@ function overlays(s, m) {
     lab.textContent = hover.kind === 'hide' ? `Hide behind ${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
     const half = lab.offsetWidth / 2 + 8, [x, y] = toPage(hover.x, hover.y - hover.r * 0.8);
     lab.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
-    lab.style.top = Math.max(100, y) + 'px';
+    lab.style.top = Math.max(view.y + lab.offsetHeight, y) + 'px';
   }
 }
 
