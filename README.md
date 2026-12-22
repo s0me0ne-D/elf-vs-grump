@@ -15,8 +15,9 @@ To render the sample again (Python 3.13):
 ```sh
 pip install bpy==5.3.1 scikit-image pillow
 cd art/source
-python room.py 1920 1080 48 1 final.png   # width, height, samples, fur density, output
+python portrait.py                       # the painting on the wall, used by room.py
+python room.py 1920 1080 44 1 final.png   # width, height, samples, fur density, output
 python post.py final.png room.png         # fire colour, glow, vignette
 ```
 
-`lib.py` holds the modelling helpers, `chars.py` the elf and the grump, `room.py` the room and lighting.
+`lib.py` holds the modelling helpers, `chars.py` the elf and the grump, `extras.py` the wallpaper and stonework, `room.py` the room, props and lighting.

@@ -1,4 +1,4 @@
-from chars import *
+from extras import *
 import sys,time,os
 def rnd_wood(name,cols,scale=(1,9,9),rough=.4,coat=.25,bump=.3):
     m=M(name,rough=rough,Coat_Weight=coat,Coat_Roughness=.3)
@@ -39,20 +39,8 @@ def room(dens=1.,flr=True):
         y+=.23
     box((0,-.05,-.17),(X+.22,1.75,.11),beam,.02)
     # wallpaper with a printed star/diamond motif, window opening left free
-    wp=M('paper','#1f4a4c',.75);c=wp.co((1,1,1))
-    s=wp.n('SeparateXYZ');wp.l(c,s.inputs[0])
-    def mt(op,a,b=None,cc=None):
-        q=wp.n('Math',operation=op)
-        for i,z in enumerate((a,b,cc)):
-            if z is None: continue
-            if isinstance(z,(int,float)): q.inputs[i].default_value=z
-            else: wp.l(z,q.inputs[i])
-        return q.outputs[0]
-    u=mt('MULTIPLY',s.outputs[0],3.3);v=mt('MULTIPLY',s.outputs[2],2.5)
-    a1=mt('PINGPONG',mt('ADD',u,v),.5);a2=mt('PINGPONG',mt('SUBTRACT',u,v),.5)
-    line=mt('LESS_THAN',mt('MINIMUM',a1,a2),.018); dia=mt('LESS_THAN',mt('SUBTRACT',1,mt('ADD',a1,a2)),.12); dot=mt('LESS_THAN',mt('ADD',a1,a2),.075)
-    k=mt('MAXIMUM',mt('MAXIMUM',line,dia),dot);k=mt('MULTIPLY',k,wp.ramp(wp.noise(c,18,4),[(.3,.45),(.6,1.)]))
-    mx=wp.n('Mix',data_type='RGBA');wp.l(k,mx.inputs[0]);mx.inputs[6].default_value=lin('#265b5e');mx.inputs[7].default_value=lin('#b08a4e');wp.l(mx.outputs[2],wp.b.inputs['Base Color']);wp.bump(wp.noise(c,120,3),.12,.003)
+    wp=imgmat('paper',np.clip(paper_img()*1.45,0,1),.8,(.92,.92));age(wp,.38);wp.bump(wp.noise(wp.co(),90,3),.15,.003)
+    wps=imgmat('paperside',np.clip(paper_img()*1.45,0,1),.8,(.92,.92),'YZ',(.2,0));age(wps,.38)
     WX,WZ,WW,WH=-1.72,1.78,.52,.66
     def wall(a,b,z0,z1): box(((a+b)/2,Y+.1,(z0+z1)/2),((b-a)/2,.1,(z1-z0)/2),wp.m,0).data
     # keep pattern continuous: one mesh, object coords = world
@@ -60,7 +48,11 @@ def room(dens=1.,flr=True):
     for a,b,z0,z1 in((-X,WX-WW,0,H+.2),(WX+WW,X,0,H+.2),(WX-WW,WX+WW,0,WZ-WH),(WX-WW,WX+WW,WZ+WH,H+.2)):
         n=len(vs);vs+=[(a,Y,z0),(b,Y,z0),(b,Y,z1),(a,Y,z1)];fs.append((n,n+1,n+2,n+3))
     mesh('wall',vs,fs,wp.m,False)
-    for sg in(-1,1): mesh('side',[(sg*X,Y,0),(sg*X,-1.7,0),(sg*X,-1.7,H),(sg*X,Y,H)],[(0,1,2,3)],M('sidew','#2f6468',.8).m,False);box((sg*(X+.135),-.05,H/2),(.12,1.7,H/2+.15),beam,.03)
+    for sg in(-1,1):
+        mesh('side',[(sg*X,Y,0),(sg*X,-1.7,0),(sg*X,-1.7,H+.2),(sg*X,Y,H+.2)],[(0,1,2,3)],wps.m,False);box((sg*(X+.135),-.05,H/2),(.12,1.7,H/2+.15),beam,.03)
+        y=-1.7
+        while y<Y-.02: box((sg*(X-.015),y+.1,.44),(.018,.0975,.44),mold,.008);y+=.2
+        for z,h,d in((.90,.035,.05),(.06,.07,.035),(.835,.012,.03),(H-.07,.07,.06)): box((sg*(X-d),-.05,z),(d,1.65,h),dk,.012)
     # wainscot
     x=-X
     while x<X-.01:
@@ -70,7 +62,9 @@ def room(dens=1.,flr=True):
         for a,b in((-X,-.97),(.97,X)): box(((a+b)/2,Y-d,z),((b-a)/2,d,h),dk,.012)
     box((0,Y-.06,H-.07),(X,.06,.07),dk,.02)
     for x in(-2.55,-.85,.85,2.55): box((x,0,H+.02),(.11,1.65,.12),beam,.025)
-    box((0,0,H+.2),(X+.24,1.75,.07),beam,.02)
+    y=-1.7
+    while y<Y: w=rng.uniform(.17,.27);box((0,y+w/2,H+.19+rng.uniform(-.006,.006)),(X+.2,w/2-.004,.03),beam,.008);y+=w
+    box((0,0,H+.26),(X+.24,1.75,.04),beam,.02)
     # snow lying on the cut roof
     snow=M('snow','#eef4ff',.6,Subsurface_Weight=.4,Subsurface_Scale=.05);snow.bump(snow.noise(snow.co(),40),.2,.01)
     box((0,0,H+.42),(X+.34,1.85,.16),snow.m,.14)
@@ -100,32 +94,23 @@ def room(dens=1.,flr=True):
         box((WX+sg*(WW+.075),Y-.17,1.57),(.105,.06,.022),M('tie','#d3a043',.4).m,.015)
     tube([(WX-.85,Y-.16,2.64),(WX+.85,Y-.16,2.64)],.02,M('brass','#c08a3a',.3,Metallic=1.).m);[ball((WX+s*.87,Y-.16,2.64),.04,M('brass2','#c08a3a',.3,Metallic=1.).m) for s in(-1,1)]
     # ---- fireplace
-    st=M('stone',rough=.85);oi=st.n('ObjectInfo');c=st.co()
-    base=st.ramp(oi.outputs['Random'],[(0,'#8d857c'),(.35,'#b0a496'),(.7,'#989190'),(1,'#c2b09a')]);n1=st.ramp(st.noise(c,9,8),[(.3,.55),(.7,1.1)]);m2=st.n('Mix',data_type='RGBA',blend_type='MULTIPLY');m2.inputs[0].default_value=1;st.l(base,m2.inputs[6]);st.l(n1,m2.inputs[7]);st.l(m2.outputs[2],st.b.inputs['Base Color']);st.bump(st.noise(c,11,10,.65),.8,.03)
-    def stone(c,h,ry=0):
-        q=box(c,h,st.m,.035,(rng.uniform(-1.5,1.5),ry+rng.uniform(-1.5,1.5),rng.uniform(-1.5,1.5)));q.modifiers['b'].segments=4
-        return q
-    mort=M('mortar','#3f3a37',.95).m;FY=Y-.36
-    for sg in(-1,1): box((sg*.76,Y-.17,.62),(.19,.18,.62),mort,.0)
-    box((0,Y-.17,1.12),(.95,.18,.13),mort,0);box((0,Y-.13,2.25),(.74,.13,1.02),mort,0)
-    for sg in(-1,1):
-        z=0;r=0
-        while z<.98:
-            h=min(rng.uniform(.15,.22),1.0-z)
-            if r%2: stone((sg*.76,FY+.05,z+h/2),(.195,.10,h/2-.008))
-            else: w=rng.uniform(.13,.24);stone((sg*(.565+w/2),FY+.05,z+h/2),(w/2-.006,.10,h/2-.008));stone((sg*(.565+w+(.39-w)/2),FY+.05,z+h/2),((.39-w)/2-.006,.10,h/2-.008))
-            z+=h;r+=1
-    for i in range(9): # flat arch
-        t=(i-4)/4;stone((t*.83,FY+.04,1.13-.03*t*t),(.098,.12,.145),t*14)
-    z=1.5;r=0
-    while z<H-.1:
-        h=rng.uniform(.17,.24);x=-.74
-        while x<.74-.01:
-            w=min(rng.uniform(.22,.42),.74-x); w=.74-x if .74-x-w<.12 else w
-            stone((x+w/2,Y-.24,min(z+h/2,H)),(w/2-.007,.07,h/2-.007));x+=w
-        z+=h
-    box((0,Y-.02,.5),(.6,.015,.55),M('soot','#17120f',.95).m,0);box((0,Y-.32,.02),(1.12,.36,.035),st.m,.02)
+    brs0=M('brs0','#c89540',.28,Metallic=1.).m
+    FY=Y-.36;mort=M('mortar','#4a423b',.95).m
+    st=M('stone','#8a7f73',.85);st.l(st.ramp(st.noise(st.co(),6,9,.7),[(.3,'#5f5850'),(.5,'#93887a'),(.7,'#b3a694')]),st.b.inputs['Base Color']);st.bump(st.noise(st.co(),14,10,.7),.8,.02)
+    def hole(p):
+        x,z=np.abs(p[:,0]),p[:,1];return np.where(z<.62,x-.56,np.where(np.sqrt((x/.56)**2+(np.clip(z-.62,0,9)/.34)**2)>1,(np.sqrt((x/.56)**2+(np.clip(z-.62,0,9)/.34)**2)-1)*.4,-1))
+    rubble('front',-.96,.96,.0,1.32,FY+.02,.175,hole,.0075,.085,5);rubble('breast',-.76,.76,1.40,H+.1,Y-.20,.20,None,.008,.085,9)
+    for sg in(-1,1): box((sg*.77,Y-.17,.66),(.185,.17,.66),st.m,.02)
+    box((0,Y-.17,1.16),(.95,.17,.16),st.m,0);box((0,Y-.10,2.35),(.755,.105,.98),st.m,0)
+    box((0,Y-.02,.5),(.6,.015,.55),M('soot','#17120f',.95).m,0);[box((-1.12+w0+w1/2,Y-.42,.025),(w1/2-.006,.34,.04),st.m,.022,(0,0,rng.uniform(-.5,.5))) for w0,w1 in((0,.42),(.42,.5),(.92,.38),(1.30,.52),(1.82,.42))]
     box((0,Y-.27,1.37),(1.12,.27,.065),beam,.02)
+    iron=M('iron','#1d1c1f',.5,Metallic=.7);iron.bump(iron.noise(iron.co(),60),.3,.003);iron=iron.m
+    for x in np.linspace(-.38,.38,9): tube([(x,Y-.36,.055),(x,Y-.36,.16),(x,Y-.375,.20)],.010,iron)
+    for z in(.085,.155): tube([(-.42,Y-.36,z),(.42,Y-.36,z)],.009,iron)
+    copper=M('copper','#c26a3c',.24,Metallic=1.);copper.bump(copper.noise(copper.co(),18,3),.12,.01);cop=copper.m
+    kt=[lathe([(0,0),(.10,0),(.125,.03),(.13,.08),(.10,.135),(.055,.155),(.05,.165),(0,.17)],cop,n=40),ball((0,0,.185),.016,dk),tube([(.11,0,.06),(.17,0,.09),(.20,0,.15)],[.022,.016,.011],cop),tube([(-.085,0,.14),(-.07,0,.25),(.07,0,.25),(.085,0,.14)],.008,iron)]
+    group('kettle',kt,(.80,Y-.60,.065),-25,1.1)
+    for i,(dx,top) in enumerate(((0,.78),(.05,.80),(.10,.76))): tube([(-1.30+dx,Y-.35,.05),(-1.32+dx*1.1,Y-.20,top)],.007,iron);ball((-1.32+dx*1.1,Y-.20,top+.015),.017,brs0)
     logm=M('bark','#4a3222',.95);logm.bump(logm.noise(logm.co((1,6,6)),10,8),1,.03);end=M('end','#c08f5a',.8).m
     def log(a,b,r):
         tube([a,b],r,logm.m,seg=24);d=unit(V(*b)-V(*a))
@@ -164,16 +149,16 @@ def room(dens=1.,flr=True):
         z=1.24
         f=lambda p:su(cap(p,(0,0,-.02),(0,0,-.30),.075,.07),cap(p,(0,0,-.31),(-.13,0,-.36),.075,.065),.03)
         q=sculpt('stk',lambda p:f(p*V(1,1.7,1))*.7,(-.25,-.1,-.46),(.12,.1,.06),.009,knit('stk',a,b,85,9));c2=strands('cf',*(lambda A:(np.stack([.078*np.cos(A),.046*np.sin(A),rng.normal(.02,.018,len(A))],1),unit(np.stack([np.cos(A),np.sin(A),rng.normal(0,.6,len(A))],1))))(rng.random(9000)*6.283),rng.uniform(.018,.032,9000),.0012,hairmat('sc','#f3ead9',.5,.05),None,3)
-        g=group('stocking',[q,c2],(x,Y-.62,z),0);g.rotation_euler=(0,math.radians(ry),0)
-    stocking(-.78,'#c94434','#f0e2c8',4);stocking(-.52,'#1f8f92','#f0e2c8',-5)
+        g=group('stocking',[q,c2],(x,Y-.62,z),0,.86);g.rotation_euler=(0,math.radians(ry),0)
+    stocking(-.46,'#c94434','#f0e2c8',4);stocking(-.18,'#1f8f92','#f0e2c8',-5)
     # ---- framed picture + shelf on the right
     gold=M('frame','#a8772f',.38,Metallic=.9);gold.bump(gold.noise(gold.co(),30),.3,.01)
-    px,pz=1.72,2.2
-    pic=M('pic',rough=.6);sx=pic.n('SeparateXYZ');pic.l(pic.co(),sx.inputs[0]);nn=pic.noise(pic.co((1,1,3)),5,8);ad=pic.n('Math',operation='MULTIPLY_ADD');pic.l(nn,ad.inputs[0]);ad.inputs[1].default_value=.35;pic.l(sx.outputs[2],ad.inputs[2]);pic.l(pic.ramp(ad.outputs[0],[(.0,'#27343a'),(.12,'#4b5a52'),(.17,'#a9b7bd'),(.3,'#d9a06a'),(.45,'#7c6a8a')]),pic.b.inputs['Base Color'])
+    px,pz=1.88,2.30
+    pic=imgmat('pic',np.asarray(Image.open(os.path.join(HERE,'portrait.png')).convert('RGB'),np.float32)/255,.45,(.60,.44),'XZ',(.5,.5),Coat_Weight=.3);age(pic,.3)
     g=[box((0,0,0),(.33,.012,.24),pic.m,0)]+[box((s*.36,-.02,0),(.045,.035,.315),gold.m,.018) for s in(-1,1)]+[box((0,-.02,s*.27),(.40,.035,.045),gold.m,.018) for s in(-1,1)]
-    e=group('pic',g,(px,Y-.03,pz));e.rotation_euler=(0,math.radians(3.5),0)
-    box((2.75,Y-.14,1.98),(.52,.14,.022),mold,.008);[box((2.75+s*.38,Y-.09,1.90),(.02,.08,.07),dk,.01) for s in(-1,1)]
-    x=2.29;cs=('#8c2f2f','#2d5e63','#b98532','#4f3a66','#73482a','#3c5a3a','#a85a3a')
+    e=group('pic',g,(px,Y-.04,pz));e.rotation_euler=(0,math.radians(3.5),0)
+    box((2.83,Y-.14,1.98),(.50,.14,.022),mold,.008);[box((2.83+s*.38,Y-.09,1.90),(.02,.08,.07),dk,.01) for s in(-1,1)]
+    x=2.40;cs=('#8c2f2f','#2d5e63','#b98532','#4f3a66','#73482a','#3c5a3a','#a85a3a')
     for i in range(12):
         w=rng.uniform(.018,.034);h=rng.uniform(.10,.155);b=M('bk',cs[i%7],.6).m;box((x+w,Y-.13,2.002+h),(w-.001,.085,h),b,.006,(0,9 if i==11 else 0,0));box((x+w,Y-.216,2.002+h*1.55),(w*.98,.002,.006),brass,0);x+=2*w+(.02 if i==10 else 0)
     lathe([(0,0),(.05,0),(.075,.05),(.08,.10),(.05,.15),(.035,.17),(.045,.19)],M('vase','#c9703f',.3,Coat_Weight=.6).m,(3.12,Y-.14,2.002),32)
@@ -197,7 +182,7 @@ def room(dens=1.,flr=True):
     tx,ty=1.98 if 0 else 3.02,-.62
     lathe([(0,.60),(.25,.60),(.262,.612),(.262,.632),(.25,.645),(0,.645)],mold,(tx,ty,0),48);lathe([(0,0),(.16,0),(.17,.02),(.06,.05),(.03,.12),(.045,.25),(.025,.4),(.05,.58),(.09,.60)],dk,(tx,ty,0),32)
     lathe([(0,0),(.07,0),(.075,.012),(.03,.03),(.05,.09),(.055,.13),(.02,.19),(.012,.27)],brass,(tx+.08,ty+.05,.645),32)
-    sh=M('shade','#f0c98c',.8,Transmission_Weight=0.);sh.b.inputs['Emission Color'].default_value=lin('#ffbe6e');sh.b.inputs['Emission Strength'].default_value=2.1
+    sh=M('shade','#f0c98c',.8,Transmission_Weight=0.);sh.b.inputs['Emission Color'].default_value=lin('#ffb35a');sh.b.inputs['Emission Strength'].default_value=2.1
     lathe([(.155,0),(.09,.19)],sh.m,(tx+.08,ty+.05,.86),40);point((tx+.08,ty+.05,.93),7,'#ffb866',.05)
     lathe([(0,0),(.07,0),(.105,.014),(.107,.018),(.07,.007),(0,.006)],M('plate','#dfe7ea',.15,Coat_Weight=.7).m,(tx-.12,ty-.10,.645),36)
     ck=M('cookie','#c98946',.8);ck.bump(ck.noise(ck.co((1,1,1)),1.5,6),.6,.1);ch=M('choc','#2d150b',.4).m
@@ -226,20 +211,62 @@ def room(dens=1.,flr=True):
     for k,cc in enumerate(('#8e2f38','#e2cfa4','#24646b','#c98f3a')): m=ok&(zone==k);strands('rug%d'%k,p[m],d[m],rng.uniform(.028,.045,m.sum()),.0024,hairmat('rg%d'%k,cc,.6,.18),None,3,.5)
     lathe([(0,.004),(1,.004)],M('rb','#5a3a30',.9).m,(0,-.52,0),64).scale=(1.93,.85,1)
     # basket of firewood
-    wk=M('wick','#a9743f',.7);wv=wk.n('TexWave',Scale=14.,Distortion=.5,bands_direction='Z');wk.l(wk.co(),wv.inputs[0]);wk.bump(wv.outputs[1],1,.02);bx=1.30
+    wk=M('wick','#a9743f',.7);wv=wk.n('TexWave',Scale=14.,Distortion=.5,bands_direction='Z');wk.l(wk.co(),wv.inputs[0]);wk.bump(wv.outputs[1],1,.02);bx=1.42
     lathe([(0,0),(.19,0),(.235,.27),(.245,.28),(.225,.285),(.18,.03),(0,.03)],wk.m,(bx,Y-.32,0),40)
     for a,b in((-.08,.0),(.05,.05),(.08,-.06),(-.02,-.09),(-.03,.09)): log((bx+a,Y-.32+b,.06),(bx+a*1.7,Y-.32+b*1.3,.42+rng.uniform(-.04,.06)),.042)
+    clutter(X,Y,H,dk,mold,beam,brass,cop,iron,ng)
+def clutter(X,Y,H,dk,mold,beam,brass,cop,iron,ng):
+    """things that tell who lives here"""
+    # a sign with his opinion of the season, and claw-scratched calendar crosses
+    sg=[box((0,0,0),(.27,.016,.085),mold,.012),box((0,.004,-.15),(.21,.014,.052),mold,.012)]
+    pt=M('paint','#efe2c2',.7).m;sg+=[text('NO CAROLS',pt,.088,(0,-.018,0)),text('(I MEAN IT)',pt,.055,(0,-.013,-.15))]
+    sg+=[tube([(s*.16,.0,.08),(s*.05,0,.17),(0,0,.20)],.004,iron) for s in(-1,1)]+[ball((0,-.01,.20),.012,brass)]+[tube([(s*.14,0,-.08),(s*.14,0,-.10)],.004,iron) for s in(-1,1)]
+    e=group('sign',sg,(1.13,Y-.03,2.28));e.rotation_euler=(0,math.radians(-3),0)
+    # string of lights the elf has already smuggled across the beams
+    wire=M('wire','#16301f',.6).m;cols=[emis('w%d'%i,c,2.2) for i,c in enumerate(('#ffa62e','#ff3d1f','#1fb8a4','#ffc65c','#d92f5e'))];cap_=M('wcap','#1d3a28',.5).m
+    A=[(-3.3,3.02),(-2.55,3.1),(-.85,3.1),(.85,3.1),(2.55,3.1),(3.3,3.02)];k=0
+    for (x0,z0),(x1,z1) in zip(A,A[1:]):
+        L=x1-x0;f=lambda t:(x0+L*t,-.95+.03*math.sin(x0*3+t*5),z0+(z1-z0)*t-.20*min(L,1.7)*4*t*(1-t)*.62);tube([f(t) for t in np.linspace(0,1,17)],.0065,wire)
+        n=max(2,int(L/.21))
+        for j in range(n):
+            x,y,z=f((j+.5)/n);lathe([(0,0),(.012,0),(.013,-.028),(0,-.028)],cap_,(x,y,z-.002),12);lathe([(.001,-.085),(.012,-.074),(.019,-.052),(.013,-.028),(.001,-.028)],cols[k%5],(x,y,z-.002),16);k+=1
+    # copper pans and drying herbs hung from the right-hand beam
+    def pan(p,r,a): group('pan',[lathe([(0,0),(r*.92,0),(r,.02),(r*1.02,.055),(r*.98,.055),(r*.9,.012),(0,.012)],cop,n=44),tube([(r*.98,0,.045),(r*1.6,0,.075),(r*2.5,0,.07)],[.012,.010,.012],iron)],p).rotation_euler=(math.radians(90),math.radians(a),0)
+    pan((2.55,-.10,2.62),.115,-90);pan((2.55,.45,2.68),.09,-90)
+    for i,(x,y) in enumerate(()): needles('herb',[((x,y,2.98),(x+a,y+b,2.66)) for a,b in((0,0),(.05,.02),(-.05,.01),(.02,-.05))],hairmat('hb%d'%i,('#7a7a42','#8a6a4a','#6d7f4f')[i],.6,.3),420,.06,.0015);tube([(x,y,3.15),(x,y,2.96)],.004,iron)
+    # books and slippers' owner's mess beside the chair
+    cs=('#7c2b2b','#2c555b','#a8782d','#47345c','#6b4426');z=.03
+    for i in range(5):
+        w,d,h=rng.uniform(.13,.17),rng.uniform(.10,.125),rng.uniform(.018,.032);a=rng.uniform(-22,22);g=[box((0,0,h),(w,d,h-.003),M('pg','#e6d9b8',.8).m,.002),box((0,0,.002),(w+.006,d+.005,.003),M('bc',cs[i],.55).m,.002),box((0,0,2*h),(w+.006,d+.005,.003),M('bc',cs[i],.55).m,.002),box((0,-d-.003,h),(w+.006,.004,h),M('bc',cs[i],.55).m,.003)]
+        group('book',g,(2.05,-.62,z),a);z+=2*h+.004
+    # crumpled wish letters thrown on the floor
+    pap=M('letter','#efe6cf',.8);pap.bump(pap.noise(pap.co(),30,4),.8,.02);pap=pap.m
+    for x,y,rr in((2.45,-1.15,.05),(2.62,-1.02,.036)):
+        q=ball((x,y,.03+rr*.85),rr,pap,seg=22);v=np.array([w.co[:] for w in q.data.vertices]);n=1+.22*np.sign(nz(v,3.1,x).sum(1))*np.abs(nz(v,3.1,x).sum(1))**.5*.6+.10*nz(v,7.3).sum(1)*.5
+        for w,c in zip(q.data.vertices,v*n[:,None]): w.co=c
+        q.data.polygons.foreach_set('use_smooth',[False]*len(q.data.polygons))
+    # open crate of ornaments pushed next to the tree
+    c=(-1.98,-.98,.0);g=[]
+    for sx in(-1,1): g+=[box((sx*.21,0,.06+.10*k),(.012,.15,.043),mold,.005) for k in range(2)]
+    for sy in(-1,1): g+=[box((0,sy*.15,.06+.10*k),(.22,.012,.043),mold,.005) for k in range(2)]
+    g+=[box((sx*.195,sy*.135,.10),(.016,.016,.10),dk,.004) for sx in(-1,1) for sy in(-1,1)]+[box((0,0,.02),(.21,.145,.01),mold,.003)]
+    bc=[M('orn',q,.12,Coat_Weight=1.,Metallic=k).m for q,k in(('#c8322f',.4),('#e8b04a',.85),('#1f8f92',.4),('#e9ddc8',.3),('#7a4a9a',.4))]
+    for i in range(16): x,y=rng.uniform(-.15,.15),rng.uniform(-.10,.10);rr=rng.uniform(.036,.05);zz=.13+.06*(i%2)+rng.uniform(0,.02);g+=[ball((x,y,zz),rr,bc[i%5],seg=24),lathe([(.011,0),(.011,.014),(0,.014)],brass,(x,y,zz+rr-.002),10)]
+    group('crate',g,c,16)
+    ball((-1.58,-1.18,.065),.045,bc[0],seg=28);ball((-1.72,-1.30,.062),.04,bc[1],seg=28)
 def light():
-    w=bpy.data.worlds.new('w');bpy.context.scene.world=w;w.use_nodes=True;b=w.node_tree.nodes['Background'];b.inputs[0].default_value=lin('#1c2b5c');b.inputs[1].default_value=.7
-    area((-1.72,2.3,2.4),(-1.2,-.6,.6),1.0,190,'#8fb4ff')         # moonlight through the window
-    area((-1.6,-4.6,3.0),(-.3,0,.9),2.0,230,'#ffdcb4')             # soft warm key from the front
-    area((3.6,-3.6,2.4),(1.,0,1.),1.8,120,'#ffc79c')
-    area((.0,.9,3.0),(0,-.6,1.),1.6,48,'#ffc890')                 # rim from above/behind
+    w=bpy.data.worlds.new('w');bpy.context.scene.world=w;w.use_nodes=True;b=w.node_tree.nodes['Background'];b.inputs[0].default_value=lin('#22305e');b.inputs[1].default_value=.6
+    area((-1.72,2.4,2.7),(-1.1,-.7,.5),.9,420,'#86adff')          # moon through the window
+    area((-3.0,-4.4,3.1),(-.6,-.4,.9),1.3,215,'#ffd3a2')           # key, high from the left
+    area((3.9,-3.4,2.0),(1.2,-.3,1.0),1.4,70,'#ffb27c')            # lamp side bounce
+    area((-.2,.75,2.95),(0,-.9,1.1),1.2,42,'#ffc188')              # rim on hats and horns
+    area((1.75,-2.6,2.95),(1.3,1.6,2.1),.8,42,'#ffd9ac')           # picks out portrait and sign
+    point((.05,.75,.42),55,'#ff7a2c',.2)                           # fire spilling on the floor
 CAM=dict(cam=(0,-9.6,1.95),to=(0,0,1.60),lens=46)
 if __name__=='__main__':
     w,h,spp,dens,out=int(sys.argv[1]),int(sys.argv[2]),int(sys.argv[3]),float(sys.argv[4]),sys.argv[5];bd=[float(x) for x in sys.argv[6].split(',')] if len(sys.argv)>6 else None
     clear();t=time.time();room(dens);light();print('room',time.time()-t)
-    group('G',grump(.014,dens),(1.28,-.35,.03),-14);group('E',elf(.009,dens),(-1.05,-.74,.03),20,1.12)
+    group('G',grump(.014,dens),(1.22,-.38,.03),-16);group('E',elf(.009,dens),(-1.16,-.82,.03),16,1.16)
     setup(w,h,spp,CAM['cam'],CAM['to'],CAM['lens'],os.path.abspath(out))
     if bd: r=bpy.context.scene.render;r.use_border=True;r.use_crop_to_border=True;r.border_min_x,r.border_min_y,r.border_max_x,r.border_max_y=bd
     print('built',time.time()-t);bpy.ops.render.render(write_still=True);print('done',time.time()-t)
