@@ -91,17 +91,14 @@ export class Game {
     ];
   }
 
-  // What the hint button says: the next useful step, in plain words.
+  // What the hint button says: the next useful step in plain words, and the place it is about.
   advice() {
-    const here = this.room(this.elf), title = (id) => (id === here.id ? 'this room' : ROOMS.find((r) => r.id === id).title);
-    const ready = PRANKS.filter((p) => this.pranks[p.id] === 'idle' && this.items.includes(p.item)), left = SPOTS.filter((s) => !this.found[s.id]);
-    const first = (list) => list.find((t) => t.room === here.id) || list[0];
-    if (ready.length) { const p = first(ready); return `You have: ${ITEMS[p.item].name}. Use it on ${p.name} in ${title(p.room)}. Just click there.`; }
-    if (left.length && this.items.length + this.litCount < PRANKS.length) {
-      const s = first(left);
-      return s.room === here.id ? `Things for your pranks are hidden here. Click ${s.name} to search it. Every glowing place can be searched.` : `Nothing more to find in this room. Search ${title(s.room)}.`;
-    }
-    return 'All pranks are set. Hide, and let him find your surprises.';
+    const here = this.room(this.elf), all = this.targets(), close = (a, b) => (b.room === here.id) - (a.room === here.id) || Math.abs(a.at - this.elf.x) - Math.abs(b.at - this.elf.x);
+    const where = (t) => (t.room === here.id ? '' : ` in ${ROOMS.find((r) => r.id === t.room).title}`);
+    const ready = all.filter((t) => t.kind === 'prank' && this.items.includes(t.item)).sort(close)[0], look = all.filter((t) => t.kind === 'search').sort(close)[0];
+    if (ready) return { target: ready, text: `You have: ${ITEMS[ready.item].name}. Click ${ready.name}${where(ready)} to use it there.` };
+    if (look && this.litCount + Object.values(this.pranks).filter((p) => p === 'set').length < PRANKS.length) return { target: look, text: `You need things for your pranks. Click ${look.name}${where(look)} to search it.` };
+    return { target: null, text: 'All pranks are set. Hide, and let him find your surprises.' };
   }
 
   leaveHide() {
@@ -235,7 +232,7 @@ export class Game {
     const what = this.stash[s.id];
     if (ITEMS[what]) {
       this.items.push(what);
-      this.ui.toast(ITEMS[what].found, what);
+      this.ui.toast(ITEMS[what].found);
       sfx.found();
       if (what === 'bells') sfx.jingle();
       this.sparks(s.x, s.y, 12);
