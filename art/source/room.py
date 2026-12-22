@@ -181,7 +181,7 @@ def room(dens=1.):
         for k in range(10):
             p=V(sg*1.13,Y-.62,1.36-.045*k)
             for m_ in range(5): A.append(p);B.append(p+unit(V(rng.normal(0,.5),rng.normal(-.2,.4),-1))*rng.uniform(.07,.12))
-    sprays('garland',np.array(A),np.array(B),int(62*dens)+8,.038,.00125);glow=[emis('b%d'%i,c,s) for i,(c,s) in enumerate((('#ffc15c',7),('#ff5a2c',5),('#ffc15c',7),('#4fc9b8',3.5)))]
+    sprays('garland',np.array(A),np.array(B),int(62*dens)+8,.038,.00125);glow=[emis('b%d'%i,c,s) for i,(c,s) in enumerate((('#ffc15c',7*OPT['lit']),('#ff5a2c',5*OPT['lit']),('#ffc15c',7*OPT['lit']),('#4fc9b8',3.5*OPT['lit'])))]
     berry=M('berry','#a3161a',.18,Coat_Weight=.8).m;cone=pbr('cone','pine_bark',.10,'#6b452a',.2,1.,.006,vary=1.).m
     def pinecone(c,s,rx,rz):
         vs=[];fs=[]
@@ -198,6 +198,8 @@ def room(dens=1.):
         N=int(15000*dens);a=rng.random(N)*6.283;D=unit(np.stack([np.cos(a),np.sin(a)*.6,rng.normal(0,.6,N)],1)+rng.normal(0,.3,(N,3)));P=np.stack([.074*np.cos(a),.044*np.sin(a),rng.normal(.005,.022,N)],1);t=np.linspace(0,1,5)[None,:,None];g.append(curvesP('cuf',P[:,None]+D[:,None]*t*rng.uniform(.018,.036,(N,1,1)),.00085*(1-.8*np.linspace(0,1,5)[None]),st,L3('#ddd0b6')*rng.uniform(.6,1.08,(N,1))));g+=rope([(.0,0,.02),(.012,0,.06),(.0,0,.09),(-.012,0,.06),(0,0,.02)],.004,ym,'#a8372a',3,1.,False,2,80);e=group('stocking',g,(x,Y-.72,1.27));e.rotation_euler=(0,math.radians(ry),0)
     stocking(-.44,('#9c2f24','#dccba6','#2c6166'),4);stocking(-.15,('#2c6166','#dccba6','#9c2f24'),-5)
     decor(X,Y,H,dens,locals());return locals()
+# lit: fairy lights on; litter: loose things in the walking lane; sign and portrait change after a prank
+OPT=dict(lit=1,litter=1,sign=('NO CAROLS','(I MEAN IT)'),portrait='portrait.png') if 'OPT' not in globals() else OPT
 from decor import decor
 def light():
     w=bpy.data.worlds.new('w');bpy.context.scene.world=w;w.use_nodes=True;b=w.node_tree.nodes['Background'];b.inputs[0].default_value=lin('#26345f');b.inputs[1].default_value=.45

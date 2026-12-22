@@ -29,6 +29,8 @@ def drape(ob_list,loc,rot,sx,sy,mat,frames=46):
     for c in cols: bpy.data.objects.remove(c)
     q.modifiers.new('ss','SUBSURF').render_levels=1;q.modifiers.new('so','SOLIDIFY').thickness=.008;return q,uv,n,k
 def decor(X,Y,H,dens,g_):
+    from room import OPT;LIT=OPT['lit'];parts={}
+    def part(name,seen=[set()]): new=set(bpy.data.objects)-seen[0];seen[0]=set(bpy.data.objects);parts[name]=[o.name for o in new]
     dk,panel,beam,iron,brass,ym,wax,seal,mats,brick=[g_[k] for k in('dk','panel','beam','iron','brass','ym','wax','seal','mats','brick')];sprays,pinecone,log=g_['sprays'],g_['pinecone'],g_['log']
     from room import gift,crumple
     # ---- rug: every tuft takes its colour from the woven pattern
@@ -39,12 +41,14 @@ def decor(X,Y,H,dens,g_):
     n=300;an=np.linspace(0,6.283,n,endpoint=False)+rng.normal(0,.004,n);fr=np.stack([1.95*np.cos(an),.86*np.sin(an)-.52,np.full(n,.016)],1);d=unit(np.stack([np.cos(an),np.sin(an)*2,0*an],1)+rng.normal(0,.28,(n,3))*V(1,1,0));P=[]
     for k in range(7): P.append(fr[:,None]+rng.normal(0,.003,(n,1,3))+(d+rng.normal(0,.10,(n,3))*V(1,1,0))[:,None]*np.linspace(0,1,6)[None,:,None]*rng.uniform(.045,.075,(n,1,1))+V(0,0,-.012)*np.linspace(0,1,6)[None,:,None])
     curvesP('fringe',np.concatenate(P),np.full((1,6),.0019),pile,np.tile(L3('#cdb98c'),(7*n,1))*rng.uniform(.6,1.1,(7*n,1)))
+    part('room')
     # ---- armchair with a throw that was really dropped on it
     ch=model('ArmChair_01',(2.62,.58,0),-30,1.36,tint=(.50,.060,.085));worn_cloth(ch);bpy.context.view_layer.update()
     pl=pbr('plaid','fabric_pattern_07',.42,None,0,.6,.003,grime=.5,sheen=.4,gain=.8).m
     try: drape(list(ch.children),(2.98,.42,1.62),-30,.62,1.15,pl)
     except Exception as e: print('drape',e)
     model('throw_pillows_01',(2.50,.52,.60),0,.72,pick='pillow01',rot=(-14,0,-38))
+    part('chair')
     # ---- side table, oil lamp, tea and cookies
     TX_,TY_,TH=3.02,-.62,.70;model('round_wooden_table_01',(TX_,TY_,0),20,.50,rot=(0,0,20)).scale=(.40,.40,TH/1.01)
     lp=model('vintage_oil_lamp',(TX_+.06,TY_+.07,TH),0,.78);gl=M('chimney','#fff4e0',.04,Alpha=.16,IOR=1.45);bpy.context.view_layer.update()
@@ -63,10 +67,10 @@ def decor(X,Y,H,dens,g_):
         if 'canvas' in o.name:
             bb=np.array([c[:] for c in o.bound_box]);lo,hi=bb.min(0),bb.max(0);mid=(lo+hi)/2;sz=hi-lo;o.hide_render=True
             k=int(np.argmin(sz));u=[a for a in range(3) if a!=k];wide=sz[0];tall=max(sz[1],sz[2])
-            pm=imgmat('portrait',np.asarray(Image.open(os.path.join(HERE,'portrait.png')).convert('RGB'),np.float32)/255,.42,(wide,tall),'XZ',(.5,.5),Coat_Weight=.35,Coat_Roughness=.2);pm.tex.extension='EXTEND';age(pm,.3);ck=pm.n('TexVoronoi',Scale=60.,feature='DISTANCE_TO_EDGE');pm.l(pm.co(),ck.inputs[0]);pm.bump(ck.outputs[0],.2,.002)
+            pm=imgmat('portrait',np.asarray(Image.open(os.path.join(HERE,OPT['portrait'])).convert('RGB'),np.float32)/255,.42,(wide,tall),'XZ',(.5,.5),Coat_Weight=.35,Coat_Roughness=.2);pm.tex.extension='EXTEND';age(pm,.3);ck=pm.n('TexVoronoi',Scale=60.,feature='DISTANCE_TO_EDGE');pm.l(pm.co(),ck.inputs[0]);pm.bump(ck.outputs[0],.2,.002)
             q=mesh('portrait',[(-wide/2,0,-tall/2),(wide/2,0,-tall/2),(wide/2,0,tall/2),(-wide/2,0,tall/2)],[(0,1,2,3)],pm.m,False);c=o.matrix_world@Vector(mid);bpy.context.view_layer.update();q.parent=f;q.location=f.matrix_world.inverted()@(o.matrix_world@Vector(mid));q.location.y-=.006
     old=pbr('sign','raw_plank_wall',1.4,'#8a6238',.3,1.4,.02,grime=.8,var=.6,wear=.6,wearcol='#cda46c',vary=1.).m;pt=M('paint','#e6d8b4',.85);nn=pt.ramp(pt.noise(pt.co(),75,8,.75),[(.36,0.),(.44,1.)]);pt.l(nn,pt.b.inputs['Alpha']);pt=pt.m
-    s=[hewn((0,0,0),(.27,.016,.088),old,.004,.02,None,.35),hewn((.01,.004,-.165),(.21,.014,.055),old,.004,.02,None,.35),text('NO CAROLS',pt,.088,(0,-.0185,0),1.2,.0012),text('(I MEAN IT)',pt,.055,(.01,-.0125,-.165),-1,.0012)]
+    s=[hewn((0,0,0),(.27,.016,.088),old,.004,.02,None,.35),hewn((.01,.004,-.165),(.21,.014,.055),old,.004,.02,None,.35),text(OPT['sign'][0],pt,.088,(0,-.0185,0),1.2,.0012),text(OPT['sign'][1],pt,.055,(.01,-.0125,-.165),-1,.0012)]
     for sx in(-1,1): s+=rope([(sx*.17,-.004,.08),(sx*.09,.0,.15),(0,-.005,.215)],.0055,ym,'#a98a5a',3,1.,False,2,120);s+=rope([(sx*.14,0,-.08),(sx*.14,0,-.115)],.004,ym,'#a98a5a',3,1.,False,2,40);s+=[lathe([(0,.004),(.006,.003),(.007,0)],iron,(0,0,0),12)];s[-1].location=(sx*.235,-.017,.055);s[-1].rotation_euler=(math.radians(90),0,0)
     s.append(ball((0,-.01,.215),.011,iron));e=group('sign',s,(1.13,Y-.045,2.32));e.rotation_euler=(0,math.radians(-3),0)
     hewn((2.86,Y-.15,1.98),(.49,.15,.022),panel,.004,.03,None,.25);[hewn((2.86+q*.38,Y-.10,1.90),(.02,.09,.06),dk,.003,.02,None,.3) for q in(-1,1)]
@@ -86,8 +90,9 @@ def decor(X,Y,H,dens,g_):
     for i in range(5):
         nme='book%02d'%(i*3+2);e=model('book_encyclopedia_set_01',(0,0,0),0,1.25,pick=nme);w,d_,h=e['size'];e.rotation_euler=(0,math.radians(90),math.radians(90+rng.uniform(-24,24)));e.location=(2.07+rng.uniform(-.02,.02),-.62+rng.uniform(-.02,.02),z+w*1.25/2+.002);e.location.x-=.14;z+=w*1.25+.001
     pm=M('letter','#e3d6b6',.85);crumple(pm,24,.6,.01);cc=pm.co();w=pm.n('TexWave',Scale=34.,Distortion=1.5,bands_direction='Z');pm.l(cc,w.inputs[0]);pm.l(pm.ramp(w.outputs[1],[(.02,'#8c7c66'),(.10,'#e5d9bb')]),pm.b.inputs['Base Color']);pm=pm.m
-    for x,y,r in((2.46,-1.16,.055),(2.64,-1.02,.040)):
+    for x,y,r in((2.46,-1.16,.055),(2.64,-1.02,.040)) if OPT['litter'] else ():
         c_=rng.normal(0,1,(46,3));c_=unit(c_);kd=cKDTree(c_);q=ball((x,y,.004+r*.9),r,pm,seg=256);v=np.array([w.co[:] for w in q.data.vertices]);D,_=kd.query(unit(v)*1.0,k=2);q.data.vertices.foreach_set('co',creased(v,int(x*100)).ravel())
+    part('furniture')
     # ---- tree: whorls of flat fir sprays
     TX,TY=-2.66,.74;A=[];B=[];tips=[];nb=175
     for i in range(nb):
@@ -124,9 +129,10 @@ def decor(X,Y,H,dens,g_):
     v=[];n=5
     for sd_ in(-1,1): v.append((0,sd_*.035,0))
     for k in range(10): r=.15 if k%2==0 else .062;v.append((r*math.sin(k*math.pi/5),0,r*math.cos(k*math.pi/5)))
-    sm=oldbrass('star','#e0a83e');sm.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value=lin('#ffb347');sm.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=.55;q=mesh('star',v,[(0,2+k,2+(k+1)%10) for k in range(10)]+[(1,2+(k+1)%10,2+k) for k in range(10)],sm,False);q.location=(TX,TY-.02,2.50);q.modifiers.new('b','BEVEL').width=.003;point((TX,TY-.25,2.48),3,'#ffc870',.05);point((TX+.1,TY-.95,1.2),6,'#ffc070',.25)
+    sm=oldbrass('star','#e0a83e');sm.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value=lin('#ffb347');sm.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=.55*LIT;q=mesh('star',v,[(0,2+k,2+(k+1)%10) for k in range(10)]+[(1,2+(k+1)%10,2+k) for k in range(10)],sm,False);q.location=(TX,TY-.02,2.50);q.modifiers.new('b','BEVEL').width=.003;point((TX,TY-.25,2.48),6*LIT,'#ffc870',.05);point((TX+.1,TY-.95,1.2),16*LIT,'#ffc070',.25)
     # ---- presents in creased paper
     gift((-2.97,-.36,0),(.20,.17,.15),'#8e211f','#c9a24a',mats,12);gift((-2.46,-.22,0),(.15,.15,.21),'#8a6a44','#8e211f',mats,-14,True);gift((-2.70,-.74,0),(.13,.11,.08),'#cdb98f','#8e211f',mats,24,False,'#8e211f');gift((-2.93,-.33,.30),(.12,.10,.07),'#2d5a5e','#d8c49a',mats,-8)
+    part('tree')
     # ---- crate of ornaments
     e=group('crate',[],(-1.98,-1.0,0),16);cr=[]
     wd=pbr('crate','raw_plank_wall',1.2,'#7d5733',.2,1.4,.015,grime=.8,var=.6,wear=.5,wearcol='#c39a63',vary=1.).m
@@ -137,13 +143,13 @@ def decor(X,Y,H,dens,g_):
     ca,sa=math.cos(math.radians(16)),math.sin(math.radians(16))
     for i in range(22): x,y=rng.uniform(-.155,.155),rng.uniform(-.10,.10);r=rng.uniform(.034,.050);bauble(V(-1.98+x*ca-y*sa,-1.0+x*sa+y*ca,.10+.065*(i%2)+rng.uniform(0,.02)),r,bcol[i%5])
     n=400;P=np.stack([rng.uniform(-.20,.20,n),rng.uniform(-.14,.14,n),rng.uniform(.13,.20,n)],1);P=np.stack([-1.98+P[:,0]*ca-P[:,1]*sa,-1.0+P[:,0]*sa+P[:,1]*ca,P[:,2]],1);d=unit(rng.normal(0,1,(n,3))*V(1,1,.45));t=np.linspace(-1,1,8)[None,:,None];curvesP('strawb',P[:,None]+d[:,None]*t*.06+rng.normal(0,.02,(n,1,3))*t**2,np.full((1,8),.0014),ym,np.tile(L3('#b8964f'),(n,1))*rng.uniform(.6,1.2,(n,1)))
-    bauble(V(-1.56,-1.20,.056),.045,bcol[0]);bauble(V(-1.71,-1.32,.050),.040,bcol[1])
+    if OPT['litter']: bauble(V(-1.56,-1.20,.056),.045,bcol[0]);bauble(V(-1.71,-1.32,.050),.040,bcol[1])
     # ---- fir needles, ash and crumbs nobody swept up
     n=int(2600*dens);p=np.stack([TX+rng.normal(.25,.55,n),rng.uniform(-1.2,1.1,n)*.8,np.full(n,.006)],1);a=rng.random(n)*6.283;curvesP('fallen',p[:,None]+np.stack([np.cos(a),np.sin(a),0*a],1)[:,None]*np.linspace(-1,1,3)[None,:,None]*.014,np.full((1,3),.0011),pile,np.where((rng.random(n)<.6)[:,None],L3('#3a5a35'),L3('#7a5a30')))
     for k in range(60): ball((rng.normal(0,.45),Y-.92+rng.normal(0,.10),.006),rng.uniform(.002,.007),g_['ash'],seg=7)
     # ---- lights smuggled across the beams
     wire=M('wire','#1b2a1e',.7).m;cs=('#ffa62e','#ff3d1f','#1fb8a4','#ffc65c','#d92f5e');cols=[]
-    for c_ in cs: m=M('bulb',c_,.12,Coat_Weight=1.);z_=m.n('SeparateXYZ');m.l(m.co(kind='Object'),z_.inputs[0]);m.b.inputs['Emission Color'].default_value=lin(c_);m.l(m.ramp(z_.outputs[2],[(0,1.),(1,1.)]),m.b.inputs['Emission Strength']);m.b.inputs['Emission Strength'].links and m.t.links.remove(m.b.inputs['Emission Strength'].links[0]);m.b.inputs['Emission Strength'].default_value=1.7;cols.append(m.m)
+    for c_ in cs: m=M('bulb',c_,.12,Coat_Weight=1.);z_=m.n('SeparateXYZ');m.l(m.co(kind='Object'),z_.inputs[0]);m.b.inputs['Emission Color'].default_value=lin(c_);m.l(m.ramp(z_.outputs[2],[(0,1.),(1,1.)]),m.b.inputs['Emission Strength']);m.b.inputs['Emission Strength'].links and m.t.links.remove(m.b.inputs['Emission Strength'].links[0]);m.b.inputs['Emission Strength'].default_value=1.7*LIT;cols.append(m.m)
     S=[(-3.3,3.02),(-2.55,3.08),(-.85,3.08),(.85,3.08),(2.55,3.08),(3.3,3.02)];k=0
     for (x0,z0),(x1,z1) in zip(S,S[1:]):
         L=x1-x0;f=lambda t:(x0+L*t,-.98+.03*math.sin(x0*3+t*5),z0+(z1-z0)*t-.20*min(L,1.7)*4*t*(1-t)*.62)
@@ -158,3 +164,4 @@ def decor(X,Y,H,dens,g_):
     for r in(.25,.42,.6,.78,.95):
         for q0,q1 in zip(L,L[1:]): a_,b_=c_+(q0-c_)*r,c_+(q1-c_)*r;Q.append([a_*(1-t)+b_*t+(c_-(a_+b_)/2)*.35*t*(1-t)*r for t in np.linspace(0,1,6)])
     curvesP('web',np.array(Q),np.full((1,6),.0007),wb,np.tile(L3('#cfd3d8'),(len(Q),1)))
+    part('trim');OPT['parts']=parts

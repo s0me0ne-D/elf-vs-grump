@@ -1,0 +1,94 @@
+@font-face { font-family: Underdog; src: url(assets/fonts/underdog-latin-400-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Balsamiq Sans'; src: url(assets/fonts/balsamiq-sans-latin-400-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Balsamiq Sans'; font-weight: 700; src: url(assets/fonts/balsamiq-sans-latin-700-normal.woff2) format('woff2'); font-display: swap; }
+
+:root {
+  --night: #0d1f1b;
+  --felt: #17392f;
+  --thread: #e9d8b0;
+  --paper: #f3e6c6;
+  --ink: #33211a;
+  --mustard: #dd9c2f;
+  --berry: #a8322a;
+  --edge: max(10px, env(safe-area-inset-left));
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--night); color: var(--thread); font: 16px/1.4 'Balsamiq Sans', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+#game { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#stage { position: absolute; display: block; outline: none; }
+#stage.can { cursor: pointer; }
+
+/* Everything on top of the picture is a felt patch with a stitched edge, like the ones on the elf's clothes. */
+button, #pack b, #score, #cozy {
+  background: var(--felt); color: var(--thread); border: 0; border-radius: 10px;
+  outline: 1.5px dashed color-mix(in srgb, var(--thread) 60%, transparent); outline-offset: -5px;
+  box-shadow: 0 2px 0 #0008, 0 5px 14px #0006;
+}
+button { font: 700 15px/1 'Balsamiq Sans', system-ui, sans-serif; padding: 13px 15px; min-height: 44px; cursor: pointer; }
+button:hover { background: #205043; }
+button:active { transform: translateY(2px); box-shadow: 0 0 0 #0008; }
+button:focus-visible { outline: 3px solid var(--mustard); outline-offset: 1px; }
+
+#over { position: absolute; inset: max(10px, env(safe-area-inset-top)) var(--edge) auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+#over button { pointer-events: auto; }
+#over .left, #over .right { display: flex; gap: 8px; align-items: center; flex: 1; }
+#over .right { justify-content: flex-end; }
+#hearts { display: flex; gap: 3px; }
+#hearts svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 2px #0009); transition: transform .3s, opacity .3s; }
+#hearts svg.gone { opacity: .35; transform: scale(.8); }
+#score { padding: 9px 14px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 62px; text-align: center; }
+#cozy { display: flex; align-items: center; gap: 9px; padding: 10px 16px; font-size: 14px; white-space: nowrap; }
+#cozy i { width: 13px; height: 18px; border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%; background: #0b1a16; box-shadow: inset 0 0 0 1.5px #e9d8b055; transition: background .5s, box-shadow .5s; }
+#cozy i.on { box-shadow: 0 0 12px 3px var(--glow); background: var(--glow); }
+#cozy i:nth-of-type(1) { --glow: #ffb03b; }
+#cozy i:nth-of-type(2) { --glow: #ff5b40; }
+#cozy i:nth-of-type(3) { --glow: #45d0ba; }
+#cozy i:nth-of-type(4) { --glow: #ffd86b; }
+
+#pack { position: absolute; left: var(--edge); top: calc(max(10px, env(safe-area-inset-top)) + 54px); display: flex; gap: 8px; pointer-events: none; }
+#pack b { width: 58px; height: 58px; display: grid; place-items: center; opacity: .55; }
+#pack b.has { opacity: 1; animation: pop .35s; }
+#pack img { width: 50px; height: 50px; }
+
+#label, #say, #toast { position: absolute; pointer-events: none; }
+#label { transform: translate(-50%, -100%); padding: 5px 11px; border-radius: 8px; background: #0b1a16e6; font-size: 15px; white-space: nowrap; }
+#say { transform: translate(-50%, -100%); width: max-content; max-width: 260px; padding: 11px 16px; border-radius: 16px; background: var(--paper); color: var(--ink); font: 21px/1.15 Underdog, serif; text-align: center; box-shadow: 0 4px 12px #0007; }
+#say::after { content: ''; position: absolute; left: 50%; top: 100%; margin: -1px 0 0 -8px; border: 8px solid transparent; border-top: 13px solid var(--paper); border-bottom: 0; }
+#toast { left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 54px); transform: translate(-50%, -8px); width: max-content; max-width: min(92vw, 520px); padding: 10px 17px; border-radius: 10px; background: var(--paper); color: var(--ink); text-align: center; opacity: 0; transition: opacity .25s, transform .25s; box-shadow: 0 4px 14px #0007; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+#screen { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: radial-gradient(ellipse at center, #0b1a16e0, #0b1a1699 60%, #0b1a16cc); }
+#screen h1 { font: clamp(50px, 9.5vw, 118px)/.95 Underdog, serif; color: var(--paper); text-shadow: 0 4px 0 #0009, 0 10px 34px #000b; text-wrap: balance; }
+#lead { max-width: 33em; font-size: clamp(16px, 1.9vw, 20px); color: var(--paper); text-wrap: balance; }
+#keys { max-width: 36em; font-size: 14px; color: #cdbd98; }
+#play { font: 26px/1 Underdog, serif; padding: 19px 38px; background: var(--berry); color: var(--paper); min-width: 210px; }
+#play:hover { background: #bf3d33; }
+#play:disabled { background: #4b3a35; cursor: progress; }
+#stars { display: flex; gap: 10px; }
+#stars svg { width: 62px; height: 62px; filter: drop-shadow(0 3px 4px #000a); }
+#stars svg.on { animation: pop .5s backwards; }
+@keyframes pop { from { transform: scale(.3) rotate(-14deg); } 65% { transform: scale(1.14); } }
+
+@media (max-width: 760px) {
+  #cozy span { display: none; }
+  #cozy { padding: 13px 14px; }
+  #over { flex-wrap: wrap; }
+  #hearts svg { width: 24px; height: 24px; }
+  button { font-size: 14px; padding: 12px; }
+  #say { font-size: 17px; max-width: 190px; padding: 8px 12px; }
+}
+@media (max-height: 480px) {
+  #pack { flex-direction: column; }
+  #pack b { width: 46px; height: 46px; }
+  #pack img { width: 40px; height: 40px; }
+  #toast { font-size: 14px; padding: 7px 13px; }
+  #screen { gap: 9px; }
+}
+/* Upright phones: the picture leaves room below, so the pack and the messages live there. */
+@media (max-aspect-ratio: 4/5) {
+  #pack { top: auto; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #toast { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
