@@ -1,6 +1,6 @@
 """Room plates for the game. Usage: plates.py out_dir plate [plate...]   plates: dark, lit, sign, portrait, mask_tree, mask_chair"""
 import sys,os,time
-import room as R
+import detail,room as R
 from detail import *
 out,todo=sys.argv[1],sys.argv[2:];W,HH=1920,1080
 def shot(name,spp,border=None,alpha=None,parts=None):
@@ -11,7 +11,7 @@ def shot(name,spp,border=None,alpha=None,parts=None):
         for o in bpy.data.objects: o.visible_camera=o.name in alpha
     r.filepath=os.path.abspath(f'{out}/{name}.png');bpy.ops.render.render(write_still=True);print('done',name,round(time.time()-t),flush=True)
 def build(**k):
-    R.OPT.update(lit=0,litter=0,sign=('NO CAROLS','(I MEAN IT)'),portrait='portrait.png');R.OPT.update(k);clear();rng.__setstate__(state);R.room(1.);R.light();setup(W,HH,24,R.CAM['cam'],R.CAM['to'],R.CAM['lens'],'/tmp/x.png');s=bpy.context.scene;s.cycles.use_light_tree=True;s.view_settings.exposure=.28;print('built',round(time.time()-t),flush=True)
+    R.OPT.update(lit=0,litter=0,sign=('NO CAROLS','(I MEAN IT)'),portrait='portrait.png');R.OPT.update(k);clear();detail._img.clear();rng.__setstate__(state);R.room(1.);R.light();setup(W,HH,24,R.CAM['cam'],R.CAM['to'],R.CAM['lens'],'/tmp/x.png');s=bpy.context.scene;s.cycles.use_light_tree=True;s.view_settings.exposure=.28;print('built',round(time.time()-t),flush=True)
 if __name__=='__main__':
     t=time.time();state=rng.__getstate__()
     if 'dark' in todo or 'mask' in todo:

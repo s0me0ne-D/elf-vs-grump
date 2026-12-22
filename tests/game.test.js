@@ -73,3 +73,13 @@ test('after catching the elf the grump carries on with his round', () => {
   assert.ok(caught);
   for (const s of ['doze', 'warm', 'away', 'walk']) assert.ok(stops.has(s), s);
 });
+
+test('the picture keeps moving after the last heart and after the win', () => {
+  for (const play of [careful, (s) => { if (s.elf.hide) s.order({ kind: 'walk', at: 800 }, false); }]) {
+    const g = make();
+    run(g, 900, play);
+    assert.ok(g.over);
+    for (let t = 0; t < 6; t += DT) g.update(DT);
+    assert.match(g.grump.anim, g.over === 'won' ? /happy/ : /angry/);
+  }
+});

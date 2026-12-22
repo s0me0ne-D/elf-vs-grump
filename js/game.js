@@ -211,7 +211,7 @@ export class Game {
     else if (g.state === 'away') { g.x = STAGE.w + 290; } else if (g.queue) {
       show(g.queue[0].anim);
     }
-    if (g.left > 0) return;
+    if (g.left > 0 || this.over) return;
     if (g.queue) {
       const last = g.queue.shift();
       if (last.after) last.after();
