@@ -2,34 +2,41 @@
 import living from './rooms/living.js';
 import hall from './rooms/hall.js';
 import kitchen from './rooms/kitchen.js';
+import bedroom from './rooms/bedroom.js';
+import landing from './rooms/landing.js';
 
 export const ROOM = { w: 1600, h: 900, floor: 841 };
+export const STOREY = ROOM.h + 44; // from one floor to the next
 
 const place = (room, x, floor) => {
-  const y = -floor * (ROOM.h + 44), shift = (o) => ({ ...o, room: room.id, floor, at: o.at + x, x: o.x + x, y: o.y + y });
+  const y = -floor * STOREY, shift = (o) => ({ ...o, room: room.id, floor, at: o.at + x, x: o.x + x, y: o.y + y });
   return {
     ...room, x, y, floor, w: room.w || ROOM.w, h: ROOM.h,
     spots: room.spots.map(shift),
     pranks: room.pranks.map(shift),
     hides: room.hides.map((h) => ({ ...shift(h), hx: h.hx + x, hy: h.hy + y })),
+    stairs: room.stairs && shift({ ...room.stairs, id: 'stairs' }),
     round: room.round.map((s) => ({ ...s, room: room.id, floor, go: s.go + x })),
   };
 };
-export const ROOMS = [place(living, 0, 0), place(hall, 1600, 0), place(kitchen, 2152, 0)];
+// In the order of the grump's round.
+export const ROOMS = [place(living, 0, 0), place(hall, 1600, 0), place(kitchen, 2152, 0), place(bedroom, 0, 1), place(landing, 1600, 1)];
 
-export const HOUSE = { x: 0, y: 0, w: 3752, h: 900 };
-export const ROOFS = [{ x: 0, y: 0, w: 3752 }];
-export const WALK = [[70, 3682]]; // how far one can walk on each floor
+export const HOUSE = { x: 0, y: -STOREY, w: 3752, h: ROOM.h + STOREY };
+// Each storey, and where its roof begins and ends.
+export const FLOORS = [{ x: 0, y: 0, w: 3752, roof: [2100, 3842] }, { x: 0, y: -STOREY, w: 2152, roof: [-90, 2242] }];
+export const WALK = [[70, 3682], [70, 2082]]; // how far one can walk on each floor
 export const SPOTS = ROOMS.flatMap((r) => r.spots);
 export const PRANKS = ROOMS.flatMap((r) => r.pranks);
 export const HIDES = ROOMS.flatMap((r) => r.hides);
+export const STAIRS = ROOMS.filter((r) => r.stairs).map((r) => r.stairs);
 export const ROUND = ROOMS.flatMap((r) => r.round);
 export const ITEMS = Object.assign({}, ...ROOMS.map((r) => r.items));
 
 export const roomAt = (x, floor = 0) => ROOMS.find((r) => r.floor === floor && x < r.x + r.w) || ROOMS.findLast((r) => r.floor === floor);
 
 export const START = { elf: 480, stop: ROUND.findIndex((s) => s.prank === 'pot'), wait: 14 };
-export const STAR_TIME = 420;
+export const STAR_TIME = 600;
 
 // What hides in the places that hold no item, in turn.
 export const EXTRAS = [
@@ -38,9 +45,10 @@ export const EXTRAS = [
 ];
 
 export const HINTS = [
-  'The grump is stirring his cocoa in the kitchen. The living room is all yours!',
-  'Click a place to search it. Click twice to run, but running is noisy.',
+  'Things for your pranks are hidden all over the house. Click a glowing place to search it.',
+  'Found something? Click the thing it belongs to. The Hint button tells you which one.',
+  'The grump is in the kitchen now. If he walks in on you, hide behind the tree or the furniture.',
   'The whole house is open. When he comes to one room, slip into another.',
-  'If he walks in on you, hide. The tree and the barrel are good for that.',
-  'Turn the mouse wheel to see more of the house, or less.',
+  'The stairs in the hall lead to his bedroom. An owl sleeps there, so do not run!',
+  'Click twice to run. Turn the mouse wheel to see more of the house, or less.',
 ];

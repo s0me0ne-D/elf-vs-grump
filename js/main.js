@@ -1,6 +1,7 @@
 // Page glue: input, camera, drawing order, screens. The rules live in game.js.
-import { ROOM, ROOMS, HOUSE, ROOFS, SPOTS, ITEMS, PRANKS, ROUND, HINTS, STAR_TIME, START, WALK } from './house.js';
+import { ROOM, ROOMS, HOUSE, STOREY, FLOORS, SPOTS, ITEMS, PRANKS, ROUND, HINTS, STAR_TIME, START } from './house.js';
 import { art, loadArt, composeRoom, drawCutout, drawSprite, glow, canvas } from './art.js';
+import { onStairs, arch } from './stairs.js';
 import { startAudio, setSound, pauseAudio, sound } from './audio.js';
 import { Game } from './game.js';
 
@@ -31,6 +32,7 @@ function aim(dt) {
   const keep = (v, lo, hi, size) => { const a = lo + size / 2, b = hi - size / 2; return Math.max(Math.min(a, b), Math.min(Math.max(a, b), v)); };
   let x = keep(e.x, r.x, r.x + r.w, w), y = keep(r.y + 560, r.y, r.y + r.h, h);
   x = w > HOUSE.w + 120 ? HOUSE.x + HOUSE.w / 2 : keep(x, HOUSE.x - 60, HOUSE.x + HOUSE.w + 60, w);
+  y = keep(y, HOUSE.y - 240, HOUSE.y + HOUSE.h + 140, h);
   const k = dt && !calm ? 1 - Math.exp(-dt * 4.5) : 1;
   view.cx += (x - view.cx) * k;
   view.cy += (y - view.cy) * k;
@@ -63,8 +65,9 @@ stage.addEventListener('pointerdown', (e) => {
   const p = toHouse(e), t = pick(p), now = performance.now();
   const run = now - lastClick.time < 380 && Math.abs(p.x - lastClick.x) < 90;
   lastClick = { time: now, x: p.x };
-  game.order(t || { kind: 'walk', at: p.x }, run);
-  if (!t) game.fx.push({ type: 'ring', x: Math.max(WALK[0][0], Math.min(WALK[0][1], p.x)), y: ROOM.floor, vx: 0, vy: 0, life: 0.5, max: 0.5 });
+  const floor = p.y < -22 ? 1 : 0;
+  game.order(t || { kind: 'walk', at: p.x, floor }, run);
+  if (!t) game.fx.push({ type: 'ring', x: game.reach(p.x, floor), y: ROOM.floor - floor * STOREY, vx: 0, vy: 0, life: 0.5, max: 0.5 });
 });
 stage.addEventListener('pointermove', (e) => {
   if (!running) return;
@@ -84,7 +87,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (k === 'q') $('hint').click();
   if ((k === 'e' || k === ' ' || k === 'enter') && e.target.tagName !== 'BUTTON') { const t = game.nearest(); if (t) game.order(t, false); e.preventDefault(); }
-  if (k === 'h' || k === 'arrowdown') { const h = game.refuge(); if (h) game.order({ ...h, kind: 'hide' }, keys.has('shift')); }
+  if (k === 'arrowup' || k === 'w' || ((k === 'arrowdown' || k === 's') && game.elf.floor)) { const up = k === 'arrowup' || k === 'w'; if (up !== !!game.elf.floor) game.order(game.targets().find((t) => t.kind === 'stairs' && t.floor === game.elf.floor), keys.has('shift')); e.preventDefault(); }
+  else if (k === 'h' || k === 'arrowdown' || k === 's') { const h = game.refuge(); if (h) game.order({ ...h, kind: 'hide' }, keys.has('shift')); }
 });
 addEventListener('keyup', (e) => { if (keys.delete(e.key.toLowerCase()) && running) steer(); });
 addEventListener('blur', () => { keys.clear(); if (running) steer(); });
@@ -151,7 +155,7 @@ function begin() {
     game = new Game(ui);
     ROOMS.forEach((r) => composeRoom(r, game));
     hintTimers.forEach(clearTimeout);
-    if (!read('seen-house')) { hintTimers = HINTS.map((h, i) => setTimeout(() => running && ui.toast(h), 700 + i * 6500)); write('seen-house', 1); } else hintTimers = [setTimeout(() => ui.toast('He is stirring his cocoa in the kitchen. Be quick!'), 600)];
+    if (!read('seen-stairs')) { hintTimers = HINTS.map((h, i) => setTimeout(() => running && ui.toast(h), 700 + i * 6500)); write('seen-stairs', 1); } else hintTimers = [setTimeout(() => ui.toast('He is stirring his cocoa in the kitchen. Be quick!'), 600)];
     hintUntil = performance.now() + 4500;
   } else pauseAudio(false);
   $('screen').hidden = true;
@@ -173,9 +177,8 @@ function togglePause() {
 $('play').addEventListener('click', begin);
 $('pause').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => {
-  hintUntil = performance.now() + 3000;
-  const ready = game.items.map((i) => PRANKS.find((p) => p.item === i))[0], left = game.targets().filter((t) => t.kind === 'search').length;
-  ui.toast(ready ? `${ITEMS[ready.item].name}? Try ${ready.name} in ${ROOMS.find((r) => r.id === ready.room).title}.` : left ? 'The glowing spots are worth a look.' : 'All set. Hide and let him find your surprises.');
+  hintUntil = performance.now() + 6000;
+  ui.toast(game.advice());
   stage.focus({ preventScroll: true });
 });
 $('mute').addEventListener('click', () => { setSound(!sound.on); $('mute').textContent = sound.on ? 'Sound on' : 'Sound off'; write('mute', sound.on ? '' : 1); stage.focus({ preventScroll: true }); });
@@ -197,12 +200,12 @@ function render(dt) {
   g.fillRect(0, 0, W, stage.height);
   g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
   outside(now, x0, y0, W / k, stage.height / k);
-  if (s) deepen(s.grump, dt);
+  if (s) { deepen(s.grump, dt); s.grump.top = [s.grump.x, s.ground(s.grump) - 440]; }
   for (const r of ROOMS) if (seen(r)) drawRoom(r, s, now);
   if (!s) return;
   spots(now, s);
-  if (s.elf.busy) { const e = s.elf; ring(e.x, 432, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f'); }
-  drawPlan(s, s.grump, x0, W / k);
+  if (s.elf.busy) { const e = s.elf; ring(e.x, s.ground(e) - 409, 21 * mark(), 1 - e.busy.left / e.busy.total, '#dd9c2f'); }
+  drawPlan(s, s.grump, x0, y0, W / k, stage.height / k);
   effects(s);
   overlays(s, s.grump);
 }
@@ -223,8 +226,10 @@ function drawRoom(r, s, now) {
     bulbs(now, s.light[r.id], a.bulbs, r.w);
     const e = s.elf, m = s.grump, hidden = e.hide && e.hide.room === r.id;
     if (hidden) drawHidden(r, e);
-    if (Math.abs(m.x - r.x - r.w / 2) < r.w / 2 + 300) drawGrump(r, m);
-    if (!e.hide && Math.abs(e.x - r.x - r.w / 2) < r.w / 2 + 200) {
+    const ahead = e.stair && (!m.stair || onStairs(e.stair.u).scale < onStairs(m.stair.u).scale); // whoever is deeper in the room comes first
+    if (ahead) climber(r, e);
+    if (m.stair) climber(r, m); else if (m.floor === r.floor && Math.abs(m.x - r.x - r.w / 2) < r.w / 2 + 300) drawGrump(r, m);
+    if (e.stair) { if (!ahead) climber(r, e); } else if (!e.hide && e.floor === r.floor && Math.abs(e.x - r.x - r.w / 2) < r.w / 2 + 200) {
       const x = e.x - r.x, up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
       shadow(x, ROOM.floor, 74);
       drawSprite(g, e.anim, e.t, x, ROOM.floor - up, { flip: e.dir < 0, speed: e.anim === 'elf_walk' && e.run ? 1.6 : 1, alpha: e.safe > 0 && !(e.stun > 0) && Math.sin(now * 16) > 0 ? 0.6 : 1 });
@@ -234,10 +239,22 @@ function drawRoom(r, s, now) {
   g.restore();
 }
 
+// Somebody between the floors. Behind the arch of the landing only the opening shows him.
+function climber(r, who) {
+  const p = onStairs(who.stair.u);
+  if (p.room !== r.id) return;
+  g.save();
+  if (p.behind) { arch(g); g.clip(); }
+  if (!p.behind) shadow(r.w / 2, p.y, (who === game.grump ? 158 : 74) * p.scale);
+  drawSprite(g, who.anim, who.t, r.w / 2, p.y, { scale: p.scale, alpha: p.alpha, speed: who.run ? 1.4 : 1 });
+  g.restore();
+  who.top = [r.x + r.w / 2, r.y + p.y - 440 * p.scale];
+}
+
 function drawHidden(r, e) {
   const h = e.hide, up = e.hop > 0 ? Math.sin((e.hop / 0.22) * Math.PI) * 26 : 0;
   drawSprite(g, 'elf_idle', e.t, h.hx - r.x, h.hy - r.y - up, { scale: h.scale || 0.8 });
-  if (!h.climb) drawCutout(g, r, h.id);
+  drawCutout(g, r, h.id);
 }
 
 function shadow(x, y, r) {
@@ -254,8 +271,8 @@ function deepen(m, dt) { m.deep = (m.deep || 0) + ((m.state === 'warm' || m.stat
 
 function drawGrump(r, m) {
   const y = ROOM.floor - 34 * m.deep, scale = 1 - 0.05 * m.deep;
-  if (m.anim === 'grump_doze') {
-    const f = r.fixed?.doze;
+  if (m.anim === 'grump_doze' || m.anim === 'grump_nap') {
+    const f = r.fixed?.[m.state];
     if (!f) return;
     drawSprite(g, m.anim, m.t, 0, f.y);
     m.top = [r.x + f.x, r.y + f.top];
@@ -268,27 +285,29 @@ function drawGrump(r, m) {
 
 // Where he is off to next, in a paper circle above his head. When he is out of view, the circle waits at the edge of the picture
 // on his side, with his face in it.
-function drawPlan(s, m, x0, w) {
+function drawPlan(s, m, x0, y0, w, h) {
   if (s.over) return;
-  const next = m.state === 'walk' ? ROUND[m.stop] : ROUND[(m.stop + 1) % ROUND.length], u = mark(), room = s.room(m);
-  const side = m.x < x0 - 40 ? -1 : m.x > x0 + w + 40 ? 1 : 0, wait = m.state === 'walk' ? 0 : Math.max(0, m.left) / ROUND[m.stop].time;
-  const react = m.state === 'react', [tx, ty] = m.top || [m.x, 400];
-  if (react && !side) return;
-  let x = tx, y = Math.max(96, ty - 40 * u);
-  if (side) {
-    x = side < 0 ? x0 + 60 * u : x0 + w - 60 * u;
-    y = room.y + 400;
+  const u = mark(), walks = m.state === 'walk', next = walks || m.errand ? s.aim() : ROUND[(m.stop + 1) % ROUND.length];
+  const wait = walks ? 0 : Math.max(0, m.left) / s.aim().time, react = m.state === 'react', [tx, ty] = m.top, body = ty + 250;
+  if (m.x < x0 - 40 || m.x > x0 + w + 40 || body < y0 || body > y0 + h) {
+    const edge = 62 * u, x = Math.max(x0 + edge, Math.min(x0 + w - edge, m.x)), y = Math.max(y0 + edge, Math.min(y0 + h - edge, body)), turn = Math.atan2(body - y, m.x - x);
     g.globalAlpha = 0.96;
     g.fillStyle = '#f3e6c6';
+    g.save();
+    g.translate(x, y);
+    g.rotate(turn);
     g.beginPath();
-    g.moveTo(x + side * 57 * u, y);
-    g.lineTo(x + side * 34 * u, y - 17 * u);
-    g.lineTo(x + side * 34 * u, y + 17 * u);
+    g.moveTo(57 * u, 0);
+    g.lineTo(34 * u, -17 * u);
+    g.lineTo(34 * u, 17 * u);
     g.fill();
-    disc(x, y, 40 * u, art.icons.face, wait);
-    if (!react) disc(x - side * 34 * u, y + 40 * u, 24 * u, art.icons[next.icon]);
+    g.restore();
+    disc(x, y, 40 * u, art.icons.face, react ? 0 : wait);
+    if (!react) disc(x + (x > x0 + w / 2 ? -34 : 34) * u, y + (y > y0 + h / 2 ? -40 : 40) * u, 24 * u, art.icons[next.icon]);
     return;
   }
+  if (react) return;
+  const x = tx, y = Math.max(y0 + 60 * u, ty - 40 * u);
   disc(x, y, 37 * u, art.icons[next.icon], wait);
   if (m.seen > 0.02) {
     g.fillStyle = m.seen > 0.6 ? '#a8322a' : '#dd9c2f';
@@ -402,12 +421,15 @@ function outside(now, x0, y0, w, h) {
     for (let i = Math.floor((a - x) / img.width); x + i * img.width < b; i++) g.drawImage(img, x + i * img.width, sy);
     g.restore();
   };
-  for (const r of ROOFS) strip(art.img.eave, r.x - 90, r.x + r.w + 90, r.y - 300);
+  for (const f of FLOORS) strip(art.img.eave, f.roof[0], f.roof[1], f.y - 300);
   strip(art.img.snowbank, -Infinity, Infinity, y + H);
-  // the outer posts are the ones of the hall, and the snow goes on below the picture
-  const a = art.rooms.hall, post = 56;
-  g.drawImage(a.scene, 0, 0, post * a.scale, a.scene.height, x - post, y, post, H);
-  g.drawImage(a.scene, a.scene.width - post * a.scale, 0, post * a.scale, a.scene.height, x + W, y, post, H);
+  // The outer posts are the ones of the hall, the beam between the storeys is the edge of the living room floor.
+  const post = 56, { scene, scale } = art.rooms.hall, beam = art.rooms.living.scene, tall = scene.height;
+  FLOORS.forEach((f, i) => {
+    g.drawImage(scene, 0, 0, post * scale, tall, f.x - post, f.y, post, ROOM.h);
+    if (!i) g.drawImage(scene, scene.width - post * scale, 0, post * scale, tall, f.x + f.w, f.y, post, ROOM.h);
+    if (i) for (let k = 0; k < 2; k++) { const len = Math.min(ROOM.w, f.w + post - k * ROOM.w); g.drawImage(beam, 0, beam.height * 0.981, len * art.rooms.living.scale, beam.height * 0.019, f.x - post + k * ROOM.w, f.y + ROOM.h, len, STOREY - ROOM.h); }
+  });
   const below = y + H + 239;
   if (y0 + h > below) {
     const shade = g.createLinearGradient(0, below, 0, below + 700);
@@ -462,14 +484,14 @@ function overlays(s, m) {
   if (on) {
     if (say.textContent !== m.say.text) say.textContent = m.say.text;
     say.style.fontSize = Math.max(14, Math.min(21, 28 * view.s)) + 'px';
-    const half = say.offsetWidth / 2 + 8, [x, y] = toPage(...(m.top || [m.x, 400]));
+    const half = say.offsetWidth / 2 + 8, [x, y] = toPage(...m.top);
     say.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
     say.style.top = Math.max(say.offsetHeight + 4, y) + 'px';
   }
   const lab = $('label');
   lab.hidden = !(running && hover);
   if (hover && running) {
-    lab.textContent = hover.kind === 'hide' ? `Hide ${hover.climb ? '' : 'behind '}${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
+    lab.textContent = hover.kind === 'hide' ? `Hide behind ${hover.name}` : hover.kind === 'search' ? `Search ${hover.name}` : hover.name[0].toUpperCase() + hover.name.slice(1);
     const half = lab.offsetWidth / 2 + 8, [x, y] = toPage(hover.x, hover.y - hover.r * 0.8);
     lab.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
     lab.style.top = Math.max(view.top + lab.offsetHeight, y) + 'px';

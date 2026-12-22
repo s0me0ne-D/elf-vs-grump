@@ -1,13 +1,11 @@
-// The hall between the living room and the kitchen. Two timber posts frame it, and everyone passes behind them.
+// The hall between the living room and the kitchen, with the stairs to the upper floor.
+// Two timber posts frame it, and everyone passes behind them.
 
 export default {
   id: 'hall',
   title: 'the hall',
   w: 552,
   front: 'posts',
-  spots: [], pranks: [], 
-  hides: [
-    { id: 'landing', name: 'on the landing', at: 276, x: 276, y: 430, r: 92, hx: 276, hy: 453, scale: 0.7, climb: true },
-  ],
-  round: [], items: {}, crops: {},
+  stairs: { name: 'Go upstairs', at: 276, x: 276, y: 470, r: 130 },
+  spots: [], pranks: [], hides: [], round: [], items: {}, crops: {},
 };
