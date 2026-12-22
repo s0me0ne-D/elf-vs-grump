@@ -72,6 +72,16 @@ export class Game {
     ];
   }
 
+  // What the hint button says: the next useful step in plain words, and the place it is about.
+  advice() {
+    const here = this.room(this.elf), all = this.targets(), close = (a, b) => (b.room === here.id) - (a.room === here.id) || Math.abs(a.at - this.elf.x) - Math.abs(b.at - this.elf.x);
+    const where = (t) => (t.room === here.id ? '' : ` in ${ROOMS.find((r) => r.id === t.room).title}`);
+    const ready = all.filter((t) => t.kind === 'prank' && this.items.includes(t.item)).sort(close)[0], look = all.filter((t) => t.kind === 'search').sort(close)[0];
+    if (ready) return { target: ready, text: `You have: ${ITEMS[ready.item].name}. Click ${ready.name}${where(ready)} to use it there.` };
+    if (look && this.litCount + Object.values(this.pranks).filter((p) => p === 'set').length < PRANKS.length) return { target: look, text: `You need things for your pranks. Click ${look.name}${where(look)} to search it.` };
+    return { target: null, text: 'All pranks are set. Hide, and let him find your surprises.' };
+  }
+
   leaveHide() {
     const e = this.elf;
     e.x = e.hide.at;
@@ -180,7 +190,7 @@ export class Game {
     const what = this.stash[s.id];
     if (ITEMS[what]) {
       this.items.push(what);
-      this.ui.toast(ITEMS[what].found, what);
+      this.ui.toast(ITEMS[what].found);
       sfx.found();
       if (what === 'bells') sfx.jingle();
       this.sparks(s.x, s.y, 12);

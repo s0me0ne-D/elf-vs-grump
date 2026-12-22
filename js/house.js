@@ -38,9 +38,9 @@ export const EXTRAS = [
 ];
 
 export const HINTS = [
-  'The grump is stirring his cocoa in the kitchen. The living room is all yours!',
-  'Click a place to search it. Click twice to run, but running is noisy.',
+  'Your prank things are hidden all over the house. Click the places with stars!',
+  'Found something? Click the thing it belongs to. The Hint button shows you which one.',
+  'The grump is in the kitchen now. If he walks in on you, hide behind the tree or the furniture.',
   'The whole house is open. When he comes to one room, slip into another.',
-  'If he walks in on you, hide. The tree and the barrel are good for that.',
-  'Turn the mouse wheel to see more of the house, or less.',
+  'Click twice to run, but running is noisy. The mouse wheel shows more of the house, or less.',
 ];
